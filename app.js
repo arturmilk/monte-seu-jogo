@@ -1,0 +1,633 @@
+/* Montaggio · Monte o seu jogo — lógica do jogo (carregado por index.html) */
+'use strict';
+// Não deixa o jogo ser aberto dentro de outro site (clickjacking).
+if (window.top !== window.self) { try { window.top.location = window.location.href; } catch (e) { document.documentElement.innerHTML = ''; } }
+const C = window.MTG_CONFIG;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function I(name, cls=''){
+  const body = (window.ICONS||{})[name] || '';
+  return `<svg class="ic ${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+const h = html => { const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
+
+/* ===== Estado das escolhas ===== */
+const S = { negocio:null, nome:'', cor:C.colors[0].hex, corNome:C.colors[0].name, mascote:C.mascotDefault, mascoteCor:'#FFC21A', mascoteCorNome:'Amarelo', modo:null, objetivo:null, best:0, last:0 };
+const KEY = C.storageKey;
+const store = {
+  get(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){ return {}; } },
+  set(o){ try{ localStorage.setItem(KEY, JSON.stringify(Object.assign(store.get(), o))); }catch(e){} }
+};
+try{ if(C.allowResetParam && new URLSearchParams(location.search).get('reset')==='1'){ localStorage.removeItem(KEY); } }catch(e){}
+Object.assign(S, store.get().escolhas||{});
+let demoUsed = +store.get().demoUsed || 0;          // segundos de partida já usados
+const demoLeft = () => Math.max(0, C.demoSeconds - demoUsed);
+const neg = () => C.businesses.find(b=>b.id===S.negocio) || C.businesses[0];
+const modo = () => C.modes.find(m=>m.id===S.modo) || C.modes[0];
+const obj = () => C.goals.find(g=>g.id===S.objetivo) || C.goals[0];
+function saveChoices(){ store.set({ escolhas:{negocio:S.negocio,nome:S.nome,cor:S.cor,corNome:S.corNome,mascote:S.mascote,mascoteCor:S.mascoteCor,mascoteCorNome:S.mascoteCorNome,modo:S.modo,objetivo:S.objetivo,best:S.best,last:S.last} }); }
+const masc = () => MASCOTES.LIST.find(m=>m.id===S.mascote) || MASCOTES.LIST[0];
+const mascURL = () => MASCOTES.url(masc().id, S.mascoteCor);
+/* Falas do mascote: troca {nome}, {mascote}, {premio}, {vantagem} */
+function fala(t){ return String(t).replace(/\{nome\}/g, S.nome||'sua loja').replace(/\{mascote\}/g, masc().name).replace(/\{premio\}/g, neg().prize).replace(/\{vantagem\}/g, neg().perk); }
+const pickLine = k => { const a = C.mascotLines[k]; return fala(Array.isArray(a) ? a[Math.floor(Math.random()*a.length)] : a); };
+function mascHTML(txt, cls='ovm'){ return `<div class="${cls}"><img src="${mascURL()}" alt="Mascote ${esc(masc().name)}"><div class="bubble">${esc(txt)}</div></div>`; }
+
+/* Cor escolhida → texto legível em cima dela */
+function lum(hex){ const n=parseInt(hex.slice(1),16); const c=[n>>16&255,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);}); return .2126*c[0]+.7152*c[1]+.0722*c[2]; }
+const onColor = hex => lum(hex) > .33 ? '#121212' : '#F3EEE4';
+function applyColor(){ document.documentElement.style.setProperty('--cor', S.cor); document.documentElement.style.setProperty('--cor-txt', onColor(S.cor)); }
+applyColor();
+
+function waLink(){
+  const msg = C.whatsappMessage
+    .replace('{empresa}', S.nome || 'meu negócio').replace('{negocio}', neg().name)
+    .replace('{cor}', S.corNome || S.cor).replace('{mascote}', masc().name + ' (' + (S.mascoteCorNome||S.mascoteCor) + ')').replace('{modalidade}', modo().name)
+    .replace('{objetivo}', obj().name).replace('{pontos}', S.best||0);
+  return 'https://wa.me/' + C.whatsapp + '?text=' + encodeURIComponent(msg);
+}
+function waCTA(title='Quero o meu jogo de verdade', sub='Chama a Montaggio no WhatsApp', pulse=true){
+  return `<a class="wa${pulse?' pulse':''}" href="${esc(waLink())}" target="_blank" rel="noopener" data-wa>
+    <span class="wi">${I('message-circle')}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="ar">${I('arrow-right')}</span></a>`;
+}
+function tip(txt){ return `<div class="tip"><span class="m">m</span><p><span class="mono">Como funciona na Montaggio</span>${txt}</p></div>`; }
+
+/* ===== Motor de telas (mesmo esquema do jogo da Domi) ===== */
+const stage = $('#stage');
+let step = 0; const hist = []; let lastGo = 0;
+const STEPS = [
+  { pct:0,   render:R_intro, noTop:true },
+  { pct:14,  render:R_negocio },
+  { pct:28,  render:R_nome },
+  { pct:42,  render:R_cor },
+  { pct:57,  render:R_mascote },
+  { pct:71,  render:R_modo },
+  { pct:86,  render:R_objetivo },
+  { pct:100, render:R_pronto }
+];
+function go(i, isBack){
+  if(!isBack && i!==step && i>0) hist.push(step);
+  lastGo = Date.now(); step = i; const s = STEPS[i];
+  stage.scrollTop = 0; stage.innerHTML = '';
+  const w = document.createElement('div'); w.className = 'screen'; stage.appendChild(w);
+  $('#top').classList.toggle('on', !s.noTop);
+  $('#barFill').style.width = s.pct + '%'; $('#pct').textContent = s.pct + '%';
+  $('#back').hidden = i<=1;
+  s.render(w);
+  fitObs.disconnect(); fitObs.observe(w); fit();
+}
+function next(){ if(Date.now()-lastGo < 350) return; go(step+1); }
+function back(){ const p = hist.pop(); if(p!=null) go(p, true); }
+$('#back').innerHTML = I('arrow-left'); $('#back').onclick = back;
+/* Cabe na tela sem rolar: se faltar espaço, a tela diminui um pouco (até 82%) */
+function fit(){
+  const w = stage.querySelector('.screen'); if(!w) return;
+  w.style.zoom = '';
+  const o = stage.scrollHeight - stage.clientHeight;
+  if(o > 0){
+    const cs = getComputedStyle(stage), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    w.style.zoom = Math.max(.82, Math.floor(((stage.clientHeight-pad-2)/(stage.scrollHeight-pad))*1000)/1000);
+  }
+}
+const fitObs = new ResizeObserver(() => requestAnimationFrame(fit));
+addEventListener('resize', () => requestAnimationFrame(fit));
+
+function R_intro(w){
+  w.className += ' intro';
+  w.innerHTML = `<div class="logo">montaggio<sup>®</sup></div>
+  <div class="hero"><span class="k mono">${I('gamepad-2')} Monte o seu jogo</span>
+    <h1 style="margin-top:12px">O anúncio<br>que se <span class="or">joga</span>.<br>Monte o seu.</h1>
+    <div class="steps mono"><span>Negócio</span><span>Nome</span><span>Cor</span><span>Mascote</span><span>Modalidade</span><span>Objetivo</span></div>
+  </div>
+  <div class="ticker mono"><div>compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺&nbsp;</div></div>
+  <div class="trio">${[['gato','#FF4B1F'],['robo','#2A3CFF'],['sacola','#FF4B1F'],['atendente','#2A3CFF']].map(([id,c])=>`<img src="${MASCOTES.url(id,c,240)}" alt="">`).join('')}</div>
+  <div class="spacer"></div>
+  <button class="btn" id="go"><span>Começar a montar</span><span class="dot">${I('arrow-right')}</span></button>`;
+  w.querySelector('#go').onclick = () => go(1);
+}
+
+function R_negocio(w){
+  w.innerHTML = `<span class="k mono">${I('store')} 1 · Seu negócio</span>
+  <h2>Qual é o seu negócio?</h2>
+  <div class="grid">${C.businesses.map(b=>`<button class="opt${S.negocio===b.id?' on':''}" data-id="${b.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(b.icon)}</span><b>${esc(b.name)}</b></button>`).join('')}</div>`;
+  w.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    S.negocio = b.dataset.id; saveChoices();
+    w.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on', x===b));
+    setTimeout(next, 260);
+  });
+}
+
+function R_nome(w){
+  w.innerHTML = `<span class="k mono">${I('tag')} 2 · O nome</span>
+  <h2>Como chama o seu negócio?</h2>
+  <input class="field" id="nm" maxlength="${C.nameMax}" placeholder="Ex.: Padaria do Bairro" autocomplete="organization" value="${esc(S.nome)}">
+  <div class="err" id="er"></div>
+  <div class="brand"><span class="bi">${I(neg().icon)}</span><span><b id="pv">${esc(S.nome||'Seu negócio')}</b><small class="mono">${esc(neg().name)}</small></span></div>
+  <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
+  const f = w.querySelector('#nm'), pv = w.querySelector('#pv');
+  const clean = v => v.replace(/[<>{}\[\]\\]/g,'').replace(/\s+/g,' ').slice(0, C.nameMax);
+  f.oninput = () => { pv.textContent = clean(f.value).trim() || 'Seu negócio'; w.querySelector('#er').textContent=''; };
+  const ok = () => {
+    const v = clean(f.value).trim();
+    if(v.length < 2){ w.querySelector('#er').textContent = 'Escreva o nome do negócio (pelo menos 2 letras).'; f.focus(); return; }
+    S.nome = v; saveChoices(); f.blur(); next();
+  };
+  f.onkeydown = e => { if(e.key==='Enter') ok(); };
+  w.querySelector('#ok').onclick = ok;
+}
+
+function R_cor(w){
+  w.innerHTML = `<span class="k mono">${I('palette')} 3 · A cor</span>
+  <h2>Qual é a cor da sua marca?</h2>
+  <div class="brand"><span class="bi">${I(neg().icon)}</span><span><b>${esc(S.nome||'Seu negócio')}</b><small class="mono" id="cn">${esc(S.corNome||'')}</small></span></div>
+  <div class="sw">${C.colors.map(c=>`<button style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}" class="${S.cor===c.hex?'on':''}">${S.cor===c.hex?I('zap'):''}</button>`).join('')}</div>
+  <label class="custom"><input type="color" id="cc" value="${S.cor}"> Outra cor (toque para escolher)</label>
+  <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
+  const pick = (hex, name) => {
+    S.cor = hex.toUpperCase(); S.corNome = name; applyColor(); saveChoices();
+    w.querySelector('#cn').textContent = name;
+    w.querySelectorAll('.sw button').forEach(b=>{ const on=b.dataset.hex.toUpperCase()===S.cor; b.classList.toggle('on',on); b.innerHTML=on?I('zap'):''; });
+  };
+  w.querySelectorAll('.sw button').forEach(b => b.onclick = () => pick(b.dataset.hex, b.dataset.n));
+  w.querySelector('#cc').oninput = e => pick(e.target.value, 'Personalizada ' + e.target.value.toUpperCase());
+  w.querySelector('#ok').onclick = next;
+}
+
+function R_mascote(w){
+  if(!S.mascote) S.mascote = C.mascotDefault;
+  const cores = [{name:'Igual à marca', hex:S.cor, same:true}, ...C.colors];
+  w.innerHTML = `<span class="k mono">${I('heart')} 4 · O mascote</span>
+  <h2>Escolha o mascote</h2>
+  <div class="mstage"><img id="mi" src="${mascURL()}" alt=""><div class="bubble" id="mb">${esc(pickLine('hello'))}</div></div>
+  <div class="mgrid">${MASCOTES.LIST.map(m=>`<button data-id="${m.id}" class="${S.mascote===m.id?'on':''}" aria-label="${esc(m.name)}"><img src="${MASCOTES.url(m.id, S.mascoteCor, 120)}" alt=""><small>${esc(m.name)}</small><em>${m.estilo}</em></button>`).join('')}</div>
+  <p class="mono" style="font-size:10.5px;margin-top:12px">Cor do mascote</p>
+  <div class="msw">${cores.map(c=>`<button style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}" class="${S.mascoteCor.toUpperCase()===c.hex.toUpperCase()?'on':''}">${c.same?'=':''}</button>`).join('')}</div>
+  <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
+  const refresh = () => {
+    w.querySelector('#mi').src = mascURL();
+    w.querySelectorAll('.mgrid button').forEach(b=>{ b.classList.toggle('on', b.dataset.id===S.mascote); b.querySelector('img').src = MASCOTES.url(b.dataset.id, S.mascoteCor, 120); });
+    w.querySelectorAll('.msw button').forEach(b=>b.classList.toggle('on', b.dataset.hex.toUpperCase()===S.mascoteCor.toUpperCase()));
+    saveChoices();
+  };
+  w.querySelectorAll('.mgrid button').forEach(b => b.onclick = () => { S.mascote = b.dataset.id; w.querySelector('#mb').textContent = pickLine('hello'); refresh(); });
+  w.querySelectorAll('.msw button').forEach(b => b.onclick = () => { S.mascoteCor = b.dataset.hex.toUpperCase(); S.mascoteCorNome = b.dataset.n === 'Igual à marca' ? (S.corNome||'da marca') : b.dataset.n; refresh(); });
+  w.querySelector('#ok').onclick = next;
+}
+
+function R_modo(w){
+  w.innerHTML = `<span class="k mono">${I('gamepad-2')} 5 · A modalidade</span>
+  <h2>Escolha o tipo de jogo</h2>
+  <div class="list">${C.modes.map(m=>`<button class="opt row${S.modo===m.id?' on':''}" data-id="${m.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(m.icon)}</span><span><b>${esc(m.name)}</b></span></button>`).join('')}</div>`;
+  w.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    S.modo = b.dataset.id; saveChoices();
+    w.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on', x===b));
+    setTimeout(next, 260);
+  });
+}
+
+function R_objetivo(w){
+  w.innerHTML = `<span class="k mono">${I('target')} 6 · O objetivo</span>
+  <h2>O que o jogo precisa fazer pelo seu negócio?</h2>
+  <div class="list">${C.goals.map(g=>`<button class="opt row${S.objetivo===g.id?' on':''}" data-id="${g.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(g.icon)}</span><span><b>${esc(g.name)}</b></span></button>`).join('')}</div>`;
+  w.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    S.objetivo = b.dataset.id; saveChoices();
+    w.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on', x===b));
+    setTimeout(next, 260);
+  });
+}
+
+function R_pronto(w){
+  const left = demoLeft();
+  w.innerHTML = `<span class="k mono">${I('sparkles')} Seu jogo está pronto</span>
+  <h2>Montado. Agora é <span class="hl">jogar</span>.</h2>
+  <div class="ficha"><div class="hd"><img src="${mascURL()}" alt=""><span><span class="mono" style="font-size:11px">${esc(neg().name)}</span><b>${esc(S.nome||'Seu negócio')}</b></span></div>
+    <dl><dt>Cor</dt><dd><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${S.cor};border:1.5px solid #121212;vertical-align:-2px"></span> ${esc(S.corNome)}</dd>
+    <dt>Mascote</dt><dd>${esc(masc().name)} · ${esc(S.mascoteCorNome||'')}</dd><dt>Jogo</dt><dd>${esc(modo().name)}</dd><dt>Objetivo</dt><dd>${esc(obj().name)}</dd></dl></div>
+  ${left>0
+    ? `<button class="btn" id="play"><span>Jogar meu jogo</span><span class="dot">${I('play')}</span></button>`
+    : ''}
+  ${waCTA('Quero esse jogo de verdade', 'Fala com a Montaggio no WhatsApp', left<=0)}`;
+  const p = w.querySelector('#play'); if(p) p.onclick = startGame;
+}
+const fmt = s => { s=Math.ceil(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+
+/* =====================================================================
+   JOGO (Canvas 2D, simulação por passos: __mtg.step(s) nos testes)
+   ===================================================================== */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let W = 360, H = 540, DPR = 1, G = null, raf = 0, lastT = 0, demoSaveT = 0;
+const iconCache = {};
+function iconImg(name, color){
+  const k = name+'|'+color; if(iconCache[k]) return iconCache[k];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${(window.ICONS||{})[name]||''}</svg>`;
+  const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  return iconCache[k] = im;
+}
+function sizeCanvas(){
+  const box = $('#cvw').getBoundingClientRect();
+  const aw = Math.max(200, box.width - 16), ah = Math.max(240, box.height - 8);
+  W = 360; H = Math.round(Math.min(720, Math.max(420, W * ah / aw)));
+  const sc = Math.min(aw / W, ah / H);
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W*sc*DPR); cv.height = Math.round(H*sc*DPR);
+  cv.style.width = Math.round(W*sc)+'px'; cv.style.height = Math.round(H*sc)+'px';
+  ctx.setTransform(cv.width/W, 0, 0, cv.height/H, 0, 0);
+}
+function rr(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
+
+function newMatch(){
+  const m = S.modo || 'chuva';
+  G = { mode:m, t:0, score:0, combo:0, lives:C.startLives, buys:0, misses:0, over:false, paused:false, spawn:0.6,
+        items:[], fx:[], hold:{l:false,r:false,j:false}, inv:0, rare:0, rareCaught:0,
+        px:W/2, py:0, vy:0, ground:true, jumpT:0, stack:null, cells:[],
+        held: makeItem('good'), joy:0, bubble:null, adT:6.5, adN:0 };
+  G.held.kind = 'good';
+  if(m==='corrida'){ G.py = H-110; G.spawn = 1.1; }
+  if(m==='empilha'){
+    const bw = 200; G.stack = { blocks:[{x:22, w:bw}], cur:{x:0, w:bw, dir:1}, cam:0, drop:null };
+  }
+}
+function preloadIcons(){
+  const cols = [onColor(S.cor), '#121212', '#FF4B1F', '#F3EEE4'];
+  const names = [...neg().items, 'x', 'gem', 'rocket', 'package'];
+  return Promise.all(names.flatMap(n => cols.map(c => { const im = iconImg(n, c); return im.decode ? im.decode().catch(()=>{}) : Promise.resolve(); })));
+}
+let mascImg = null;
+function loadMascot(){ mascImg = MASCOTES.canvas(masc().id, S.mascoteCor); if(!mascImg) MASCOTES.ready.then(()=>{ mascImg = MASCOTES.canvas(masc().id, S.mascoteCor); }); }
+function say(txt, dur=2.4, prio=1){
+  if(!G) return;
+  if(G.bubble && G.bubble.prio > prio && G.bubble.t < G.bubble.dur) return;
+  G.bubble = { txt, t:0, dur, prio };
+}
+function startGame(){
+  if(demoLeft() <= 0){ showLock(); return; }
+  preloadIcons(); loadMascot();
+  $('#game').classList.add('on');
+  $('#gName').textContent = S.nome || 'Seu negócio';
+  $('#gIni').textContent = (S.nome||'M').trim().charAt(0).toUpperCase();
+  buildControls();
+  requestAnimationFrame(() => { sizeCanvas(); newMatch(); hideOv(); hud(); showStart(); loop0(); });
+}
+function exitGame(){ $('#game').classList.remove('on'); cancelAnimationFrame(raf); raf=0; G=null; go(STEPS.length-1); }
+
+/* Controles: segurar (hold), sem swipe, área de toque grande */
+function buildControls(){
+  const c = $('#ctr'); c.innerHTML = '';
+  const mk = (label, key) => { const b = h(`<button>${label}</button>`);
+    const on = e => { e.preventDefault(); if(!G) return; G.hold[key]=true; b.classList.add('on'); if(key==='j') press(); };
+    const off = e => { if(!G) return; G.hold[key]=false; b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on); ['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev, off));
+    b.addEventListener('contextmenu', e=>e.preventDefault());
+    c.appendChild(b); return b; };
+  if(S.modo==='chuva'){ mk(I('arrow-left'),'l'); mk(I('arrow-right'),'r'); }
+  else if(S.modo==='corrida'){ mk('PULAR','j'); }
+  else if(S.modo==='empilha'){ mk('SOLTAR','j'); }
+  else { c.appendChild(h(`<div class="hint mono">Toque nos produtos na tela.<br>Não toque no X.</div>`)); }
+}
+addEventListener('keydown', e => { if(!G) return;
+  if(e.key==='ArrowLeft') G.hold.l=true; if(e.key==='ArrowRight') G.hold.r=true;
+  if(e.key===' '||e.key==='ArrowUp'){ if(!G.hold.j) press(); G.hold.j=true; e.preventDefault(); } });
+addEventListener('keyup', e => { if(!G) return;
+  if(e.key==='ArrowLeft') G.hold.l=false; if(e.key==='ArrowRight') G.hold.r=false; if(e.key===' '||e.key==='ArrowUp') G.hold.j=false; });
+cv.addEventListener('pointerdown', e => {
+  if(!G || G.paused || G.over) return;
+  const r = cv.getBoundingClientRect(); const x = (e.clientX-r.left)*W/r.width, y = (e.clientY-r.top)*H/r.height;
+  if(G.mode==='toque') tapAt(x,y); else if(G.mode==='corrida' || G.mode==='empilha') press();
+});
+
+function press(){
+  if(!G || G.paused || G.over) return;
+  if(G.mode==='corrida' && G.ground){ G.vy = -640; G.ground = false; G.jumpT = 0; }
+  if(G.mode==='empilha') dropBlock();
+}
+
+/* Itens: produto do negócio, X (não pega), raro (premium = ouro x5 / lançamento = NOVO x3) */
+function pickKind(){
+  const g = S.objetivo, r = Math.random();
+  if(g==='premium' && r < C.rareChance.premium) return 'gold';
+  if(g==='lancamento' && r < C.rareChance.lancamento) return 'new';
+  return Math.random() < .2 ? 'bad' : 'good';
+}
+function itemIcon(it){ return it.kind==='bad' ? 'x' : it.kind==='gold' ? 'gem' : it.kind==='new' ? 'rocket' : it.icon; }
+function makeItem(kind){ const its = neg().items; return { kind, icon: its[Math.floor(Math.random()*its.length)], x:0, y:0, r:22, life:0 }; }
+const mult = () => Math.min(3, 1 + Math.floor(G.combo/5)*.5);
+function gain(it, x, y){
+  const base = it.kind==='gold' ? 50 : it.kind==='new' ? 30 : 10;
+  if(it.kind==='gold' || it.kind==='new'){ G.rareCaught++; }
+  G.combo++; const pts = Math.round(base*mult()); G.score += pts;
+  G.fx.push({x, y, txt:'+'+pts, t:0, col: it.kind==='gold' ? '#FFC21A' : '#D4FF3A'});
+  G.held = { kind:it.kind, icon:it.icon }; G.joy = .35;
+  if(it.kind==='gold' || it.kind==='new') say(pickLine('rare'), 2.2, 3);
+  else if(G.combo > 0 && G.combo % 10 === 0) say(pickLine('combo'), 1.8, 2);
+  else if(Math.random() < .18) say(pickLine('gain'), 1.2, 1);
+}
+function hurt(x, y, txt='-1 VIDA'){
+  if(G.inv > 0) return;
+  G.lives--; G.combo = 0; G.inv = 1; G.fx.push({x, y, txt, t:0, col:'#FF4B1F'}); say(pickLine('hurt'), 1.4, 2);
+  if(G.lives <= 0) outOfLives();
+}
+
+function update(dt){
+  if(!G || G.over || G.paused) return;
+  G.t += dt; demoUsed += dt; G.inv = Math.max(0, G.inv-dt);
+  const sp = 1 + Math.min(1.4, G.t/22);   // acelera aos poucos
+  if(G.mode==='chuva') upChuva(dt, sp);
+  else if(G.mode==='corrida') upCorrida(dt, sp);
+  else if(G.mode==='toque') upToque(dt, sp);
+  else upEmpilha(dt, sp);
+  G.fx.forEach(f=>f.t+=dt); G.fx = G.fx.filter(f=>f.t<.9);
+  G.joy = Math.max(0, G.joy-dt);
+  if(G.bubble){ G.bubble.t += dt; if(G.bubble.t > G.bubble.dur) G.bubble = null; }
+  G.adT -= dt;
+  if(G.adT <= 0){ G.adN++; say(G.adN % 3 === 2 ? fala(C.mascotLines.goal[S.objetivo]||'') : pickLine('ad'), 3, 1); G.adT = 6 + Math.random()*2; }
+  demoSaveT += dt; if(demoSaveT > 1){ demoSaveT = 0; store.set({demoUsed}); }
+  if(demoLeft() <= 0){ store.set({demoUsed}); endMatch(true); return; }
+  if(G.t >= C.matchSeconds && !G.over) endMatch(false);
+}
+function upChuva(dt, sp){
+  const pw = 80, py = H-80;
+  G.px += ((G.hold.r?1:0)-(G.hold.l?1:0)) * 300 * dt; G.px = Math.max(pw/2+6, Math.min(W-pw/2-6, G.px));
+  G.spawn -= dt;
+  if(G.spawn <= 0){ const it = makeItem(pickKind()); it.x = 30 + Math.random()*(W-60); it.y = -24; it.v = (130 + Math.random()*40) * sp; G.items.push(it); G.spawn = Math.max(.38, .95 - G.t*.014); }
+  for(const it of G.items){
+    it.y += it.v*dt;
+    if(!it.done && it.y > py-40 && it.y < py+36 && Math.abs(it.x-G.px) < pw/2+10){
+      it.done = true; if(it.kind==='bad') hurt(it.x, py-30); else gain(it, it.x, py-30);
+    }
+    if(!it.done && it.y > H+24){ it.done = true; if(it.kind!=='bad'){ G.combo=0; G.misses++; if(G.misses % C.missesPerLife === 0) hurt(it.x, H-90, 'PERDEU 3'); } }
+  }
+  G.items = G.items.filter(i=>!i.done);
+}
+function upCorrida(dt, sp){
+  const ground = H-110, v = 230*sp;
+  if(!G.ground){ G.jumpT += dt; const g = (G.hold.j && G.jumpT < .22 && G.vy < 0) ? 1100 : 2100; G.vy += g*dt; G.py += G.vy*dt; if(G.py >= ground){ G.py = ground; G.vy = 0; G.ground = true; } }
+  G.spawn -= dt;
+  if(G.spawn <= 0){
+    if(Math.random() < .55){ const hgt = 34 + Math.random()*30; G.items.push({kind:'box', x:W+30, w:34+Math.random()*20, h:hgt}); }
+    const pk = pickKind(); const it = makeItem(pk==='bad' ? 'good' : pk); it.x = W+90+Math.random()*60; it.y = ground - (Math.random()<.5 ? 40 : 130); G.items.push(it);
+    G.spawn = Math.max(.75, 1.5 - G.t*.012) + Math.random()*.35;
+  }
+  const px = 72, ps = 40;
+  for(const it of G.items){
+    it.x -= v*dt;
+    if(it.done) continue;
+    if(it.kind==='box'){
+      if(px+ps/2-4 > it.x - it.w/2 && px-ps/2+4 < it.x + it.w/2 && G.py > ground - it.h + 4){ it.done = true; hurt(px, G.py-70); }
+    } else if(Math.hypot(it.x-px, it.y-(G.py-36)) < 40){ it.done = true; gain(it, it.x, it.y-20); }
+    if(it.x < -60) it.done = true;
+  }
+  G.items = G.items.filter(i=>!i.done);
+}
+function cellsGeom(){ const top = 30, gw = W-36, gh = H-170; const cw = gw/3, ch = Math.min(gh/3, cw*1.15); const oy = top + (gh-ch*3)/2; return {ox:18, oy, cw, ch}; }
+function upToque(dt, sp){
+  G.spawn -= dt;
+  if(G.spawn <= 0){
+    const busy = new Set(G.items.map(i=>i.cell)); const free = [0,1,2,3,4,5,6,7,8].filter(c=>!busy.has(c));
+    if(free.length){ const it = makeItem(pickKind()); it.cell = free[Math.floor(Math.random()*free.length)]; it.ttl = Math.max(.75, 1.35 - G.t*.012); G.items.push(it); }
+    G.spawn = Math.max(.32, .72 - G.t*.01);
+  }
+  for(const it of G.items){ it.life += dt; if(it.life > it.ttl){ it.done = true; if(it.kind!=='bad') G.combo = 0; } }
+  G.items = G.items.filter(i=>!i.done);
+}
+function tapAt(x, y){
+  const g = cellsGeom();
+  for(const it of G.items){
+    const cx = g.ox + (it.cell%3+.5)*g.cw, cy = g.oy + (Math.floor(it.cell/3)+.5)*g.ch;
+    if(Math.abs(x-cx) < g.cw/2 && Math.abs(y-cy) < g.ch/2){ it.done = true; if(it.kind==='bad') hurt(cx, cy-30); else gain(it, cx, cy-30); break; }
+  }
+  G.items = G.items.filter(i=>!i.done);
+}
+const BH = 34;
+function upEmpilha(dt, sp){
+  const st = G.stack, cur = st.cur, lvl = st.blocks.length;
+  const v = (150 + lvl*9) * Math.min(1.6, sp);
+  cur.x += cur.dir * v * dt;
+  if(cur.x < -cur.w*.35){ cur.x = -cur.w*.35; cur.dir = 1; }
+  if(cur.x + cur.w > W + cur.w*.35){ cur.x = W + cur.w*.35 - cur.w; cur.dir = -1; }
+  const target = Math.max(0, (lvl - 6) * BH); st.cam += (target - st.cam) * Math.min(1, dt*6);
+  if(st.drop){ st.drop.y += 600*dt; if(st.drop.y > H+80) st.drop = null; }
+}
+function dropBlock(){
+  const st = G.stack, cur = st.cur, top = st.blocks[st.blocks.length-1];
+  const l = Math.max(cur.x, top.x), r = Math.min(cur.x+cur.w, top.x+top.w), ov = r - l;
+  const yTop = H - 40 - BH*st.blocks.length + st.cam;
+  if(ov < 14){ st.drop = {x:cur.x, w:cur.w, y:yTop}; hurt(W/2, yTop-30, 'ERROU'); cur.x = cur.dir>0 ? -cur.w*.3 : W-cur.w*.7; return; }
+  const perfect = Math.abs(cur.x - top.x) < 7;
+  const nb = perfect ? {x:top.x, w:top.w} : {x:l, w:ov};
+  st.blocks.push(nb);
+  const it = makeItem(pickKind()==='gold' ? 'gold' : 'good'); nb.icon = it.icon;
+  if(perfect){ G.combo += 2; it.kind = S.objetivo==='lancamento' && Math.random()<.4 ? 'new' : it.kind; }
+  gain(it, nb.x + nb.w/2, yTop - 20);
+  if(perfect) G.fx.push({x:W/2, y:yTop-52, txt:'PERFEITO', t:0, col:'#D4FF3A'});
+  cur.w = nb.w; cur.x = cur.dir>0 ? -cur.w*.3 : W - cur.w*.7;
+}
+
+/* ===== Desenho ===== */
+function draw(){
+  if(!G) return;
+  ctx.fillStyle = '#F3EEE4'; ctx.fillRect(0,0,W,H);
+  // marca d'água com o nome do negócio
+  ctx.save(); ctx.globalAlpha = .08; ctx.fillStyle = S.cor; ctx.textAlign = 'center';
+  const nm = (S.nome||'').toUpperCase();
+  ctx.font = '800 60px "Bricolage Grotesque", sans-serif'; const fs = Math.max(22, Math.min(60, 60 * (W-24) / Math.max(1, ctx.measureText(nm).width)));
+  ctx.font = '800 ' + Math.floor(fs) + 'px "Bricolage Grotesque", sans-serif'; for(let i=0;i<5;i++) ctx.fillText(nm, W/2, 120 + i*H/5 - (G.t*20 % (H/5))); ctx.restore();
+  if(G.mode==='chuva') drawChuva(); else if(G.mode==='corrida') drawCorrida(); else if(G.mode==='toque') drawToque(); else drawEmpilha();
+  // barra do tempo da partida
+  const p = Math.min(1, G.t / C.matchSeconds);
+  ctx.fillStyle = 'rgba(18,18,18,.12)'; rr(14, 10, W-28, 8, 4); ctx.fill();
+  ctx.fillStyle = S.cor; rr(14, 10, (W-28)*(1-p), 8, 4); ctx.fill();
+  // efeitos de texto
+  ctx.textAlign = 'center'; ctx.font = '800 22px "Bricolage Grotesque", sans-serif';
+  for(const f of G.fx){ ctx.globalAlpha = 1 - f.t/.9; ctx.fillStyle = '#121212'; ctx.fillText(f.txt, f.x+2, f.y - f.t*40 + 2); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y - f.t*40); }
+  ctx.globalAlpha = 1;
+  if(G.combo >= 5){ ctx.font = '500 13px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'right'; ctx.fillText('COMBO x'+mult().toFixed(1).replace('.0',''), W-16, 38); }
+}
+/* Mascote segurando o último produto pego, com pulinho de alegria */
+function drawMascot(x, baseY, h){
+  const w = mascImg ? h*mascImg.width/mascImg.height : h*.6;
+  const jump = G.joy > 0 ? Math.sin((1 - G.joy/.35)*Math.PI)*10 : 0;
+  const top = baseY - h + Math.sin(G.t*5)*1.5 - jump;
+  ctx.save(); ctx.globalAlpha = G.inv>0 && Math.floor(G.inv*10)%2 ? .45 : 1;
+  ctx.fillStyle = 'rgba(18,18,18,.12)'; ctx.beginPath(); ctx.ellipse(x, baseY-2, Math.min(w,h*.6)*.42, 4, 0, 0, Math.PI*2); ctx.fill();
+  if(mascImg) ctx.drawImage(mascImg, x-w/2, top, w, h);
+  if(G.held) token(G.held, x + (MASCOTES.HANDS.x-.5)*w, top + h*MASCOTES.HANDS.y, h*.12);
+  ctx.restore();
+}
+/* Balão de fala no canvas: até 2 linhas, rabinho apontando pro mascote */
+function drawBubble(ax, ay, side){
+  const b = G.bubble; if(!b) return;
+  const k = Math.min(1, b.t/.15, (b.dur-b.t)/.2);
+  ctx.save(); ctx.globalAlpha = Math.max(0, k);
+  ctx.font = '700 14px "Bricolage Grotesque", sans-serif';
+  const maxW = 196, words = b.txt.split(' '), lines = []; let line = '';
+  for(const wd of words){ const t = line ? line+' '+wd : wd; if(ctx.measureText(t).width > maxW && line){ lines.push(line); line = wd; } else line = t; }
+  lines.push(line); if(lines.length > 3) lines.length = 3;
+  const bw = Math.min(maxW, Math.max(...lines.map(l=>ctx.measureText(l).width))) + 22, bh = lines.length*17 + 14;
+  let bx, by;
+  if(side){ bx = Math.min(W-8-bw, ax); by = ay - bh; }
+  else { bx = Math.max(8, Math.min(W-8-bw, ax - bw/2)); by = ay - bh - 12; }
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5;
+  rr(bx, by, bw, bh, 14); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  if(side){ ctx.moveTo(bx+2, by+bh-22); ctx.lineTo(bx-12, by+bh-6); ctx.lineTo(bx+2, by+bh-10); }
+  else { const tx = Math.max(bx+14, Math.min(bx+bw-14, ax)); ctx.moveTo(tx-8, by+bh-1); ctx.lineTo(tx, by+bh+11); ctx.lineTo(tx+8, by+bh-1); }
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#121212'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  lines.forEach((l,i) => ctx.fillText(l, bx+11, by+21+i*17));
+  ctx.restore();
+}
+function token(it, x, y, r){
+  const bad = it.kind==='bad', gold = it.kind==='gold', nw = it.kind==='new';
+  ctx.fillStyle = bad ? '#121212' : gold ? '#FFC21A' : nw ? '#D4FF3A' : S.cor;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = '#121212'; ctx.stroke();
+  const col = bad ? '#FF4B1F' : (gold||nw) ? '#121212' : onColor(S.cor);
+  const im = iconImg(itemIcon(it), col); if(im.complete && im.naturalWidth) ctx.drawImage(im, x-r*.62, y-r*.62, r*1.24, r*1.24);
+  if(nw){ ctx.font = '500 10px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'center'; ctx.fillText('NOVO', x, y - r - 5); }
+}
+function drawChuva(){
+  for(const it of G.items) token(it, it.x, it.y, it.r);
+  ctx.fillStyle = '#121212'; ctx.fillRect(0, H-22, W, 22);
+  drawMascot(G.px, H-20, 100);
+  drawBubble(G.px, H-122);
+}
+function drawCorrida(){
+  const ground = H-110;
+  ctx.fillStyle = '#121212'; ctx.fillRect(0, ground, W, 4);
+  ctx.fillStyle = 'rgba(18,18,18,.1)'; for(let i=0;i<10;i++){ const x = ((i*60 - G.t*230) % 600 + 600) % 600 - 30; ctx.fillRect(x, ground+18, 30, 4); }
+  for(const it of G.items){
+    if(it.kind==='box'){ ctx.fillStyle = '#121212'; rr(it.x-it.w/2, ground-it.h, it.w, it.h, 6); ctx.fill(); const im = iconImg('package', '#F3EEE4'); if(im.complete) ctx.drawImage(im, it.x-11, ground-it.h/2-11, 22, 22); }
+    else token(it, it.x, it.y, 20);
+  }
+  drawMascot(74, G.py+4, 88);
+  drawBubble(74, G.py-88);
+}
+function drawToque(){
+  const g = cellsGeom();
+  for(let c=0;c<9;c++){ const x = g.ox + (c%3)*g.cw, y = g.oy + Math.floor(c/3)*g.ch; ctx.fillStyle = 'rgba(18,18,18,.06)'; rr(x+5, y+5, g.cw-10, g.ch-10, 18); ctx.fill(); }
+  for(const it of G.items){
+    const cx = g.ox + (it.cell%3+.5)*g.cw, cy = g.oy + (Math.floor(it.cell/3)+.5)*g.ch;
+    const k = Math.min(1, it.life/.12) * (it.life > it.ttl-.12 ? Math.max(0,(it.ttl-it.life)/.12) : 1);
+    token(it, cx, cy, Math.max(1, (g.cw*.36) * k));
+  }
+  drawMascot(58, H-6, 112);
+  drawBubble(150, H-84, true);
+}
+function drawEmpilha(){
+  const st = G.stack;
+  const yOf = i => H - 40 - BH*(i+1) + st.cam;
+  ctx.fillStyle = '#121212'; ctx.fillRect(0, H-40+st.cam, W, 400);
+  st.blocks.forEach((b,i) => { const y = yOf(i); if(y > H+40) return;
+    ctx.fillStyle = i%2 ? S.cor : '#121212'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5; rr(b.x, y, b.w, BH-3, 8); ctx.fill(); ctx.stroke();
+    if(b.icon && b.w > 36){ const im = iconImg(b.icon, i%2 ? onColor(S.cor) : '#F3EEE4'); if(im.complete) ctx.drawImage(im, b.x+b.w/2-11, y+5, 22, 22); }
+    else if(i===0){ ctx.fillStyle = '#F3EEE4'; ctx.font = '800 15px "Bricolage Grotesque", sans-serif'; ctx.textAlign = 'center'; ctx.fillText((S.nome||'').slice(0,18), b.x+b.w/2, y+22); } });
+  const cy = yOf(st.blocks.length);
+  ctx.fillStyle = st.blocks.length%2 ? S.cor : '#121212'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5; rr(st.cur.x, cy, st.cur.w, BH-3, 8); ctx.fill(); ctx.stroke();
+  if(st.drop){ ctx.globalAlpha = .5; ctx.fillStyle = '#121212'; rr(st.drop.x, st.drop.y, st.drop.w, BH-3, 8); ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.font = '500 12px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'left'; ctx.fillText('ANDAR ' + (st.blocks.length-1), 16, 38);
+  drawMascot(W-48, H-6, 96);
+  drawBubble(W-48, H-106);
+}
+
+/* HUD */
+function goalChip(){
+  const sc = G ? G.score : 0, g = S.objetivo;
+  if(g==='fidelizar') return 'CARIMBOS ' + Math.min(C.stampCard, Math.floor(sc/C.stampEvery)) + '/' + C.stampCard;
+  if(g==='desconto'){ const t = [...C.couponTiers].reverse().find(t=>sc>=t.min); return 'CUPOM ' + t.pct + '%'; }
+  if(g==='premium'){ const t = [...C.premiumTiers].reverse().find(t=>sc>=t.min); return 'NÍVEL ' + t.name.toUpperCase(); }
+  if(g==='destaque') return 'RANKING ' + rankPos(sc) + 'º';
+  if(g==='lancamento') return 'NOVIDADE x' + (G ? G.rareCaught : 0);
+  return '';
+}
+function rankPos(sc){ return 1 + C.rivals.filter(r=>r[1] > sc).length; }
+function hud(){
+  if(!G) return;
+  $('#gScore').textContent = G.score + ' PTS';
+  $('#gGoal').textContent = goalChip();
+  const n = Math.max(C.startLives, G.lives);
+  $('#gLives').innerHTML = Array.from({length:n}, (_,i)=>`<span class="${i<G.lives?'':'off'}">${I('heart')}</span>`).join('');
+  const dl = demoLeft(); const d = $('#gDemo'); d.textContent = 'TESTE ' + fmt(dl); d.classList.toggle('low', dl <= 20);
+}
+
+/* Telas por cima do jogo */
+function showOv(html){ $('#ovc').innerHTML = html; $('#ov').classList.add('on'); }
+function hideOv(){ $('#ov').classList.remove('on'); }
+function showStart(){
+  G.paused = true;
+  showOv(`<span class="k mono">${I(modo().icon)} ${esc(modo().name)}</span>
+    <h3>${esc(S.nome||'Seu negócio')}</h3>${mascHTML(fala(C.mascotLines.goal[S.objetivo]||''))}
+    <button class="btn" id="ovGo"><span>Valendo!</span><span class="dot">${I('play')}</span></button>
+    <button class="btn ghost" id="ovBack">${I('arrow-left')} Voltar e mudar o jogo</button>`);
+  $('#ovGo').onclick = () => { hideOv(); G.paused = false; say(pickLine('start'), 2.2, 2); };
+  $('#ovBack').onclick = exitGame;
+}
+function outOfLives(){
+  G.paused = true;
+  const canBuy = G.buys < C.buyLivesPerMatch && demoLeft() > 0;
+  showOv(`${mascHTML(pickLine('buy'))}
+    <h3>Acabaram as vidas.</h3>
+    ${canBuy ? `<button class="btn" id="ovBuy"><span>Simular uma compra</span><span class="dot">${I('hand-coins')}</span></button>` : ''}
+    <button class="btn ghost" id="ovEnd">Ver meu resultado</button>`);
+  const b = $('#ovBuy'); if(b) b.onclick = () => { G.buys++; G.lives = 1; G.inv = 1.2; G.fx.push({x:W/2, y:H/2, txt:'+1 VIDA', t:0, col:'#D4FF3A'}); say(pickLine('buy'), 2, 3); hideOv(); G.paused = false; hud(); };
+  $('#ovEnd').onclick = () => endMatch(false);
+}
+function endMatch(byDemo){
+  if(!G || G.over) return;
+  G.over = true; G.paused = true; store.set({demoUsed});
+  S.last = G.score; S.best = Math.max(S.best||0, G.score); saveChoices();
+  hud(); draw();
+  showResult(byDemo || demoLeft() <= 0);
+}
+function resultBlock(sc){
+  const g = S.objetivo, n = neg();
+  if(g==='fidelizar'){ const k = Math.min(C.stampCard, Math.floor(sc/C.stampEvery));
+    return `<div class="stamps">${Array.from({length:C.stampCard},(_,i)=>`<i class="${i<k?'on':''}">${i<k?I(n.icon):''}</i>`).join('')}</div>`; }
+  if(g==='desconto'){ const t = [...C.couponTiers].reverse().find(t=>sc>=t.min); const nx = C.couponTiers.find(x=>x.min>sc);
+    return `<div class="coupon"><span class="pc">${t.pct}%</span><span><b>Cupom de exemplo</b><br><small class="mono">DEMO-${String(sc).padStart(4,'0')}</small></span></div>`; }
+  if(g==='premium'){ const t = [...C.premiumTiers].reverse().find(t=>sc>=t.min);
+    return `<div class="coupon"><span class="pc">${I('gem')}</span><span><b>Nível ${t.name}</b><br><small class="mono">${G.rareCaught} DOURADO${G.rareCaught===1?'':'S'}</small></span></div>`; }
+  if(g==='destaque'){ const rows = C.rivals.map(r=>({n:r[0], s:r[1]})); rows.push({n:'VOCÊ', s:sc, me:true}); rows.sort((a,b)=>b.s-a.s);
+    return `<div class="rank">${(()=>{ const t=rows.slice(0,5); return t.some(r=>r.me)?t:[...rows.slice(0,4), rows.find(r=>r.me)]; })().map((r,i)=>`<div class="${r.me?'me':''}"><span class="p">${rows.indexOf(r)+1}º</span>${esc(r.n)}<span class="s">${r.s}</span></div>`).join('')}</div>`; }
+  return `<div class="coupon"><span class="pc">${I('rocket')}</span><span><b>Lançamento x${G.rareCaught}</b><br><small class="mono">NOVIDADES PEGAS</small></span></div>`;
+}
+function showResult(locked){
+  const sc = G.score;
+  showOv(`<span class="k mono">${I('trophy')} ${locked ? 'Fim do teste' : 'Fim da partida'}</span>
+    <div class="score"><span class="n">${sc}</span><span class="mono">pontos</span></div>
+    ${mascHTML(pickLine('end'))}
+    ${resultBlock(sc)}
+    ${waCTA('Quero esse jogo no meu negócio', 'Chama a Montaggio no WhatsApp')}
+    ${locked ? '' : `<button class="btn ghost" id="ovAgain">${I('rotate-ccw')} Jogar de novo · resta ${fmt(demoLeft())}</button>`}
+    <button class="btn ghost" id="ovOut">Voltar para a ficha</button>`);
+  const a = $('#ovAgain'); if(a) a.onclick = () => { newMatch(); hud(); showStart(); };
+  $('#ovOut').onclick = exitGame;
+}
+function showLock(){
+  $('#game').classList.add('on'); buildControls(); sizeCanvas(); loadMascot(); if(!G) newMatch(); G.over = true; G.paused = true; draw(); hud();
+  showOv(`${mascHTML('Gostou? Fala com a Montaggio e me coloca no seu balcão!')}
+    <h3>Seus 2 minutos de teste acabaram.</h3>
+    ${waCTA('Quero o meu jogo', 'Chama a Montaggio no WhatsApp')}
+    <a class="btn ghost" href="${esc(C.cardapioUrl)}" target="_blank" rel="noopener" style="text-decoration:none">Ver os 5 jogos do cardápio</a>
+    <button class="btn ghost" id="ovOut">Voltar para a ficha</button>`);
+  $('#ovOut').onclick = exitGame;
+}
+
+/* Laço: rAF de verdade no celular; __mtg.step() nos testes */
+function frame(dt){ update(dt); hud(); draw(); }
+function loop0(){ cancelAnimationFrame(raf); lastT = performance.now(); raf = requestAnimationFrame(loop); }
+function loop(now){ const dt = Math.min(.05, (now-lastT)/1000); lastT = now; frame(dt); raf = requestAnimationFrame(loop); }
+addEventListener('resize', () => { if($('#game').classList.contains('on')){ sizeCanvas(); draw(); } });
+document.addEventListener('visibilitychange', () => { if(document.hidden){ store.set({demoUsed}); } else lastT = performance.now(); });
+
+window.__mtg = {
+  step(s, fps=60){ const n = Math.round(s*fps); for(let i=0;i<n;i++) frame(1/fps); },
+  state(){ return G && { mode:G.mode, t:+G.t.toFixed(2), score:G.score, lives:G.lives, combo:G.combo, over:G.over, paused:G.paused, items:G.items.length, demoLeft:+demoLeft().toFixed(1) }; },
+  choices:S, press, tapAt, hold(k,v){ if(G) G.hold[k]=v; }, go, startGame,
+  stop(){ cancelAnimationFrame(raf); raf=0; },
+  items(){ return G ? G.items.map(i=>({kind:i.kind, cell:i.cell, x:i.x, y:i.y})) : []; },
+  geom(){ return Object.assign(cellsGeom(), {W, H}); },
+  setDemoUsed(v){ demoUsed = v; store.set({demoUsed}); }
+};
+
+MASCOTES.ready.then(() => { if((step === 0 || step >= 4) && !$('#game').classList.contains('on')) go(step, true); });
+go(0);
