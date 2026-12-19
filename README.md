@@ -9,7 +9,7 @@ Inspirado no "Monte o Seu Grande Dia" da Domi (telas com barra de progresso, uma
 2. Negócio: Varejo e loja, Restaurantes e hotéis, Bares e lanchonetes (sem bebida alcoólica), Serviços, Hospitais e Cuidado e beleza. Os produtos, o fundo e a fachada do jogo mudam conforme a escolha.
 3. Nome do negócio (2 a 20 caracteres). Aparece no placar, no toldo e no jogo.
 4. Mascote: "Escolha o mascote que mais combina com o seu negócio". 10 propostas geradas no Higgsfield (Gatinho, Chefe, Raposa, Atendente, Sacolinha, Robô, Ursinho, Pixel, Herói, Formas), com a cor do mascote à parte.
-5. Cor da marca: 10 cores ou uma personalizada (vem depois do mascote).
+5. Cores da marca: principal e secundária (abas), 10 cores ou uma personalizada em cada. Vem depois do mascote. A secundária aparece no toldo, na barra de tempo, nos blocos do Empilha, nas fachadas e no confete.
 6. Modalidade: 4 cartões com ilustração do Higgsfield mostrando a mecânica (cesta pegando o que cai, personagem pulando a caixa, tabuleiro com o dedo tocando, blocos empilhando).
 7. Objetivo: "Esse advergame pode te servir de várias formas. Qual delas mais te atrai?"
 8. Ficha do jogo + Jogar + CTA de WhatsApp.
@@ -25,6 +25,16 @@ As telas só têm título, opções e botões. Os textos menores de explicação
 - Chão/balcão com os objetos do negócio; na Corrida, fachadas passando ao fundo.
 - Confete nas cores da marca e do mascote em produto especial, combo de 10 e "PERFEITO"; a tela treme de leve ao perder vida.
 - No fim da partida o mascote diz `mascotLines.endSell` ("Tá jogando até agora? Bom sinal...").
+
+## Movimento (inércia, inclinação e deformação)
+- Chuva de produtos: o mascote acelera, desliza ao soltar o botão, inclina na direção do movimento e amassa/estica por um instante ao arrancar, virar, frear ou bater na borda.
+- Corrida: estica no pulo, inclina pra trás subindo e pra frente caindo, amassa ao aterrissar.
+- Toque rápido: o mascote inclina na direção do toque e quica a cada acerto.
+- Empilha: o bloco freia nas pontas e amassa ao virar; o bloco que cai amassa e a torre balança conforme o desalinhamento.
+- Em todos: amassa ao pegar produto e balança ao perder vida. Ajustes em `physics` no `config.js` (`wobble: 0` desliga a deformação).
+
+## Falas durante o jogo
+- Uns 3 s depois do início o mascote diz "Enquanto você joga, eu te conto as ofertas da {nome}!" e depois alterna ofertas (`tell`), propaganda (`ad`) e a frase do objetivo, a cada 5,5–7,5 s.
 
 ## Som
 - Efeitos curtos sintetizados com WebAudio (sem arquivos, sem música de fundo): toque em botão, escolha, troca de etapa, digitação, cor, mascote, início, acerto (sobe o tom no combo), especial, erro, pulo, bloco, perfeito, compra simulada, fim e trava.
@@ -63,6 +73,7 @@ Tudo no `config.js`: número e mensagem do WhatsApp, tempo do teste, tempo da pa
 - `assets/fonts/`: Bricolage Grotesque e DM Mono (SIL Open Font License), servidas localmente.
 
 ## Testes feitos (19/12/2026, Chromium/Playwright)
+- Segunda rodada: duas cores, física nas 4 modalidades (valores de inclinação e deformação conferidos quadro a quadro) e falas novas em 360, 430 e 480 px, sem rolagem e sem erro no console.
 - Fluxo novo (mascote antes da cor, setor Hospitais) em 360, 430 e 480 px: nada rola, sem rolagem horizontal, console sem erros; as 4 modalidades com fundo, toldo, chão e confete; botão de som liga/desliga sem erro; abrindo pelo arquivo (file://) a troca de cor segue funcionando.
 - O som não foi ouvido (navegador sem áudio no teste) e nada foi testado em celular físico.
 

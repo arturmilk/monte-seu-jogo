@@ -29,6 +29,9 @@ window.MTG_CONFIG = {
     hello:  ['Oi! Eu sou {mascote}, mascote da {nome}.', 'Prazer! Sou o mascote da {nome}.'],
     start:  ['Bora! Pega tudo pra {nome}!', 'Valendo! Mostra quem manda na {nome}!'],
     ad:     ['Na {nome} cada compra vale uma vida!', 'Passa na {nome} hoje!', 'Bateu a meta? {premio} na {nome}!', 'Cliente da {nome} tem {vantagem}!', 'Mostra pra quem tá do lado!', 'Tem QR da {nome} no balcão!'],
+    // O mascote conta as ofertas enquanto o jogador joga (a 1ª sai uns 3 s depois do início)
+    tellIntro: ['Enquanto você joga, eu te conto as ofertas da {nome}!', 'Joga aí que eu vou te contando as novidades da {nome}!'],
+    tell:   ['Sabia que cliente da {nome} tem {vantagem}?', 'Oferta da {nome}: jogou bem, leva {premio}!', 'Psiu… na {nome} tem {vantagem}.', 'Continua jogando que eu continuo contando!', 'Fica de olho: a {nome} sempre tem novidade.', 'Cada compra na {nome} vale uma vida aqui!'],
     gain:   ['Isso!', 'Pegou!', 'Boa!', 'Mais um pra {nome}!'],
     combo:  ['Que combo!', 'Tá voando!', 'Ninguém segura!'],
     rare:   ['Achou o especial da {nome}!', 'Esse vale muito!'],
@@ -51,6 +54,10 @@ window.MTG_CONFIG = {
   // Fundo doodle do jogo: tamanho do ladrilho (px) e opacidade
   doodleTile: 300,
   doodleAlpha: 0.16,
+
+  // Movimento de desenho animado (inércia, inclinação e deformação). wobble 0 desliga a deformação.
+  physics: { maxSpeed: 340, accel: 1700, brake: 2600, friction: 1100, tiltMax: 0.16, runLean: 0.07, wobble: 1,
+             tiltSpring: 170, tiltDamp: 11, squashSpring: 260, squashDamp: 10 },
 
   businesses: [
     { id: 'varejo',      name: 'Varejo e loja',          icon: 'shopping-bag',  ex: 'Roupa, presentes, conveniência',
