@@ -5,19 +5,30 @@ Página para o link da bio do Instagram. A pessoa monta o jogo do próprio negó
 Inspirado no "Monte o Seu Grande Dia" da Domi (telas com barra de progresso, uma escolha por tela, sem rolagem), no design system da Montaggio (papel, tinta, laranja, lime e cobalto; Bricolage Grotesque e DM Mono; moeda "+1 vida"; faixa "compra ✺ joga ✺ consome ✺ volta").
 
 ## Fluxo
-1. Abertura: "O anúncio que se joga. Monte o seu."
-2. Negócio: varejo, padaria/alimentação, restaurante/lanchonete, serviços, pet shop, beleza e cuidado. Os produtos do jogo mudam conforme a escolha.
-3. Nome do negócio (2 a 20 caracteres). Aparece no placar, no jogo e no ranking.
-4. Cor: 10 cores ou uma personalizada.
-5. Mascote: 10 propostas diferentes geradas no Higgsfield (`assets/mascotes/*.webp`): Gatinho (fofo), Chefe (sério), Raposa (elegante), Atendente (humano), Sacolinha (desenho anos 30), Robô (3D), Ursinho (pelúcia), Pixel (pixel art), Herói (super-herói) e Formas (geométrico). A cor é escolhida à parte (11 opções, incluindo "igual à marca").
-6. Modalidade: Chuva de produtos (segurar ◀ ▶), Corrida (PULAR), Toque rápido (tocar na tela), Empilha (SOLTAR).
-7. Objetivo: fidelizar (cartão de carimbos), desconto (cupom de exemplo), premium (produto dourado + níveis), destaque (ranking top 3), lançamento (produto NOVO vale o triplo).
+1. Abertura: "Em 2 minutos você vai entender a magia da Montaggio." Botão "Montar meu jogo".
+2. Negócio: Varejo e loja, Restaurantes e hotéis, Bares e lanchonetes (sem bebida alcoólica), Serviços, Hospitais e Cuidado e beleza. Os produtos, o fundo e a fachada do jogo mudam conforme a escolha.
+3. Nome do negócio (2 a 20 caracteres). Aparece no placar, no toldo e no jogo.
+4. Mascote: "Escolha o mascote que mais combina com o seu negócio". 10 propostas geradas no Higgsfield (Gatinho, Chefe, Raposa, Atendente, Sacolinha, Robô, Ursinho, Pixel, Herói, Formas), com a cor do mascote à parte.
+5. Cor da marca: 10 cores ou uma personalizada (vem depois do mascote).
+6. Modalidade: 4 cartões com ilustração do Higgsfield mostrando a mecânica (cesta pegando o que cai, personagem pulando a caixa, tabuleiro com o dedo tocando, blocos empilhando).
+7. Objetivo: "Esse advergame pode te servir de várias formas. Qual delas mais te atrai?"
 8. Ficha do jogo + Jogar + CTA de WhatsApp.
 
 Partida: 40 s, 3 vidas. Quando acabam as vidas aparece "Simular uma compra (+1 vida)", que mostra o "uma compra = uma vida".
 
 ## Textos
 As telas só têm título, opções e botões. Os textos menores de explicação (subtítulos, descrição das opções, caixas "Como funciona na Montaggio", avisos de tempo) foram tirados em 18/12/2026.
+
+## Cara do negócio dentro do jogo
+- Fundo doodle (estilo papel de parede de conversa) com objetos do tipo de negócio, na cor da marca, gerado no Higgsfield (`arte-data.js`, chaves `d_*`). Opacidade e tamanho em `doodleAlpha` e `doodleTile`.
+- Toldo listrado na cor da marca com a placa do nome e o ícone do negócio.
+- Chão/balcão com os objetos do negócio; na Corrida, fachadas passando ao fundo.
+- Confete nas cores da marca e do mascote em produto especial, combo de 10 e "PERFEITO"; a tela treme de leve ao perder vida.
+- No fim da partida o mascote diz `mascotLines.endSell` ("Tá jogando até agora? Bom sinal...").
+
+## Som
+- Efeitos curtos sintetizados com WebAudio (sem arquivos, sem música de fundo): toque em botão, escolha, troca de etapa, digitação, cor, mascote, início, acerto (sobe o tom no combo), especial, erro, pulo, bloco, perfeito, compra simulada, fim e trava.
+- Botão de alto-falante no canto superior direito liga e desliga (fica salvo). Volume em `soundVolume`.
 
 ## Mascote no jogo
 - Aparece em todas as modalidades segurando o último produto pego e dá um pulinho a cada acerto.
@@ -39,6 +50,7 @@ Tudo no `config.js`: número e mensagem do WhatsApp, tempo do teste, tempo da pa
 - `app.js`: lógica das telas e do jogo (JS puro + Canvas 2D, sem dependências externas).
 - `config.js`: ajustes.
 - `mascotes.js`: lista dos mascotes e a troca de cor no navegador.
+- `arte-data.js`: ilustrações das modalidades e fundos doodle (WebP embutido, gerados no Higgsfield).
 - `mascotes-data.js`: os mesmos 10 WebP embutidos, para a troca de cor funcionar também abrindo o arquivo direto do computador.
 - `assets/mascotes/`: os 10 mascotes (WebP com fundo transparente, 360 px de altura).
 
@@ -50,7 +62,11 @@ Tudo no `config.js`: número e mensagem do WhatsApp, tempo do teste, tempo da pa
 - `icons.js`: ícones Lucide (licença ISC), só os usados.
 - `assets/fonts/`: Bricolage Grotesque e DM Mono (SIL Open Font License), servidas localmente.
 
-## Testes feitos (18/12/2026, Chromium/Playwright)
+## Testes feitos (19/12/2026, Chromium/Playwright)
+- Fluxo novo (mascote antes da cor, setor Hospitais) em 360, 430 e 480 px: nada rola, sem rolagem horizontal, console sem erros; as 4 modalidades com fundo, toldo, chão e confete; botão de som liga/desliga sem erro; abrindo pelo arquivo (file://) a troca de cor segue funcionando.
+- O som não foi ouvido (navegador sem áudio no teste) e nada foi testado em celular físico.
+
+## Testes anteriores (18/12/2026)
 - Fluxo completo em 360, 430 e 480 px (com a tela do mascote): nenhuma tela rola e não há rolagem horizontal; console sem erros.
 - As 4 modalidades com simulação determinística (`__mtg.step(s)`): pontos, vidas, combo e fim por tempo.
 - Toque rápido com cliques reais no canvas.

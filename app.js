@@ -3,6 +3,7 @@
 // Não deixa o jogo ser aberto dentro de outro site (clickjacking).
 if (window.top !== window.self) { try { window.top.location = window.location.href; } catch (e) { document.documentElement.innerHTML = ''; } }
 const C = window.MTG_CONFIG;
+const ART = window.MTG_ART || {};
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function I(name, cls=''){
@@ -52,6 +53,58 @@ function waCTA(title='Quero o meu jogo de verdade', sub='Chama a Montaggio no Wh
 }
 function tip(txt){ return `<div class="tip"><span class="m">m</span><p><span class="mono">Como funciona na Montaggio</span>${txt}</p></div>`; }
 
+
+/* ===== Efeitos sonoros (WebAudio sintetizado, sem arquivos, sem música de fundo) ===== */
+const SFX = (() => {
+  let ac = null, out = null, muted = !!store.get().mudo;
+  const ctxA = () => { if(!ac){ const A = window.AudioContext || window.webkitAudioContext; if(!A) return null; ac = new A(); out = ac.createGain(); out.gain.value = C.soundVolume ?? .5; out.connect(ac.destination); } if(ac.state === 'suspended') ac.resume(); return ac; };
+  // um "blip": oscilador com envelope curto
+  const tone = (f, d=.08, type='sine', v=.35, at=0, f2) => {
+    const a = ctxA(); if(!a || muted) return; const t = a.currentTime + at;
+    const o = a.createOscillator(), g = a.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + d + .02);
+  };
+  const noise = (d=.12, v=.2, at=0, hp=1200) => {
+    const a = ctxA(); if(!a || muted) return; const t = a.currentTime + at;
+    const b = a.createBuffer(1, Math.ceil(a.sampleRate*d), a.sampleRate), ch = b.getChannelData(0);
+    for(let i=0;i<ch.length;i++) ch[i] = (Math.random()*2-1) * (1 - i/ch.length);
+    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    f.type = 'highpass'; f.frequency.value = hp; g.gain.value = v; src.buffer = b;
+    src.connect(f); f.connect(g); g.connect(out); src.start(t);
+  };
+  const P = {
+    tap:     () => tone(660, .05, 'triangle', .22),
+    select:  () => { tone(523, .07, 'triangle', .25); tone(784, .09, 'triangle', .22, .05); },
+    next:    () => { noise(.09, .06, 0, 2500); tone(392, .08, 'sine', .18, 0, 620); },
+    back:    () => tone(620, .08, 'sine', .18, 0, 392),
+    key:     () => tone(1200 + Math.random()*300, .025, 'square', .05),
+    color:   () => { tone(880, .06, 'sine', .2); tone(1320, .08, 'sine', .12, .03); },
+    pop:     () => tone(300, .12, 'sine', .3, 0, 900),
+    start:   () => [523, 659, 784, 1047].forEach((f,i) => tone(f, .12, 'triangle', .22, i*.07)),
+    gain:    (k=0) => tone(700 * Math.pow(1.06, Math.min(12, k)), .07, 'triangle', .22),
+    rare:    () => [880, 1109, 1319, 1760].forEach((f,i) => tone(f, .1, 'sine', .2, i*.05)),
+    hurt:    () => { tone(220, .18, 'sawtooth', .12, 0, 110); noise(.08, .08, 0, 400); },
+    jump:    () => tone(330, .14, 'sine', .22, 0, 760),
+    drop:    () => { tone(180, .1, 'sine', .3, 0, 90); noise(.05, .06, 0, 800); },
+    perfect: () => { tone(988, .08, 'triangle', .2); tone(1319, .14, 'triangle', .2, .06); },
+    buy:     () => { tone(1319, .06, 'square', .08); tone(1760, .12, 'square', .08, .06); },
+    end:     () => [784, 659, 523, 659, 1047].forEach((f,i) => tone(f, .14, 'triangle', .2, i*.09)),
+    lock:    () => { tone(440, .1, 'triangle', .18); tone(330, .16, 'triangle', .18, .1); }
+  };
+  return {
+    play(n, a){ try { if(!muted && P[n]) P[n](a); } catch(e){} },
+    get muted(){ return muted; },
+    toggle(){ muted = !muted; store.set({mudo:muted}); if(!muted) P.select(); return muted; }
+  };
+})();
+const sndBtn = $('#snd');
+const paintSnd = () => { sndBtn.innerHTML = I(SFX.muted ? 'volume-x' : 'volume-2'); sndBtn.setAttribute('aria-label', SFX.muted ? 'Ligar o som' : 'Desligar o som'); };
+sndBtn.addEventListener('click', e => { e.stopPropagation(); SFX.toggle(); paintSnd(); }); paintSnd();
+// toque padrão em qualquer botão (os botões com som próprio marcam data-sfx)
+document.addEventListener('pointerdown', e => { const b = e.target.closest('button, a.btn, label.custom'); if(!b || b===sndBtn || b.closest('#ctr') || b.hasAttribute('data-sfx')) return; SFX.play('tap'); }, true);
+
 /* ===== Motor de telas (mesmo esquema do jogo da Domi) ===== */
 const stage = $('#stage');
 let step = 0; const hist = []; let lastGo = 0;
@@ -59,14 +112,15 @@ const STEPS = [
   { pct:0,   render:R_intro, noTop:true },
   { pct:14,  render:R_negocio },
   { pct:28,  render:R_nome },
-  { pct:42,  render:R_cor },
-  { pct:57,  render:R_mascote },
+  { pct:42,  render:R_mascote },
+  { pct:57,  render:R_cor },
   { pct:71,  render:R_modo },
   { pct:86,  render:R_objetivo },
   { pct:100, render:R_pronto }
 ];
 function go(i, isBack){
   if(!isBack && i!==step && i>0) hist.push(step);
+  if(i!==step) SFX.play(isBack ? 'back' : 'next');
   lastGo = Date.now(); step = i; const s = STEPS[i];
   stage.scrollTop = 0; stage.innerHTML = '';
   const w = document.createElement('div'); w.className = 'screen'; stage.appendChild(w);
@@ -96,22 +150,22 @@ function R_intro(w){
   w.className += ' intro';
   w.innerHTML = `<div class="logo">montaggio<sup>®</sup></div>
   <div class="hero"><span class="k mono">${I('gamepad-2')} Monte o seu jogo</span>
-    <h1 style="margin-top:12px">O anúncio<br>que se <span class="or">joga</span>.<br>Monte o seu.</h1>
-    <div class="steps mono"><span>Negócio</span><span>Nome</span><span>Cor</span><span>Mascote</span><span>Modalidade</span><span>Objetivo</span></div>
+    <h1 style="margin-top:12px">Em 2 minutos você vai entender a <span class="or">magia</span> da Montaggio.</h1>
+    <div class="steps mono"><span>Negócio</span><span>Nome</span><span>Mascote</span><span>Cor</span><span>Modalidade</span><span>Objetivo</span></div>
   </div>
   <div class="ticker mono"><div>compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺&nbsp;</div></div>
   <div class="trio">${[['gato','#FF4B1F'],['robo','#2A3CFF'],['sacola','#FF4B1F'],['atendente','#2A3CFF']].map(([id,c])=>`<img src="${MASCOTES.url(id,c,240)}" alt="">`).join('')}</div>
   <div class="spacer"></div>
-  <button class="btn" id="go"><span>Começar a montar</span><span class="dot">${I('arrow-right')}</span></button>`;
+  <button class="btn" id="go"><span>Montar meu jogo</span><span class="dot">${I('arrow-right')}</span></button>`;
   w.querySelector('#go').onclick = () => go(1);
 }
 
 function R_negocio(w){
   w.innerHTML = `<span class="k mono">${I('store')} 1 · Seu negócio</span>
   <h2>Qual é o seu negócio?</h2>
-  <div class="grid">${C.businesses.map(b=>`<button class="opt${S.negocio===b.id?' on':''}" data-id="${b.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(b.icon)}</span><b>${esc(b.name)}</b></button>`).join('')}</div>`;
+  <div class="grid">${C.businesses.map(b=>`<button data-sfx class="opt${S.negocio===b.id?' on':''}" data-id="${b.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(b.icon)}</span><b>${esc(b.name)}</b></button>`).join('')}</div>`;
   w.querySelectorAll('.opt').forEach(b => b.onclick = () => {
-    S.negocio = b.dataset.id; saveChoices();
+    S.negocio = b.dataset.id; saveChoices(); SFX.play('select');
     w.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on', x===b));
     setTimeout(next, 260);
   });
@@ -126,7 +180,7 @@ function R_nome(w){
   <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
   const f = w.querySelector('#nm'), pv = w.querySelector('#pv');
   const clean = v => v.replace(/[<>{}\[\]\\]/g,'').replace(/\s+/g,' ').slice(0, C.nameMax);
-  f.oninput = () => { pv.textContent = clean(f.value).trim() || 'Seu negócio'; w.querySelector('#er').textContent=''; };
+  f.oninput = () => { SFX.play('key'); pv.textContent = clean(f.value).trim() || 'Seu negócio'; w.querySelector('#er').textContent=''; };
   const ok = () => {
     const v = clean(f.value).trim();
     if(v.length < 2){ w.querySelector('#er').textContent = 'Escreva o nome do negócio (pelo menos 2 letras).'; f.focus(); return; }
@@ -137,14 +191,14 @@ function R_nome(w){
 }
 
 function R_cor(w){
-  w.innerHTML = `<span class="k mono">${I('palette')} 3 · A cor</span>
+  w.innerHTML = `<span class="k mono">${I('palette')} 4 · A cor</span>
   <h2>Qual é a cor da sua marca?</h2>
   <div class="brand"><span class="bi">${I(neg().icon)}</span><span><b>${esc(S.nome||'Seu negócio')}</b><small class="mono" id="cn">${esc(S.corNome||'')}</small></span></div>
-  <div class="sw">${C.colors.map(c=>`<button style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}" class="${S.cor===c.hex?'on':''}">${S.cor===c.hex?I('zap'):''}</button>`).join('')}</div>
+  <div class="sw">${C.colors.map(c=>`<button data-sfx style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}" class="${S.cor===c.hex?'on':''}">${S.cor===c.hex?I('zap'):''}</button>`).join('')}</div>
   <label class="custom"><input type="color" id="cc" value="${S.cor}"> Outra cor (toque para escolher)</label>
   <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
   const pick = (hex, name) => {
-    S.cor = hex.toUpperCase(); S.corNome = name; applyColor(); saveChoices();
+    S.cor = hex.toUpperCase(); S.corNome = name; applyColor(); saveChoices(); SFX.play('color');
     w.querySelector('#cn').textContent = name;
     w.querySelectorAll('.sw button').forEach(b=>{ const on=b.dataset.hex.toUpperCase()===S.cor; b.classList.toggle('on',on); b.innerHTML=on?I('zap'):''; });
   };
@@ -156,12 +210,12 @@ function R_cor(w){
 function R_mascote(w){
   if(!S.mascote) S.mascote = C.mascotDefault;
   const cores = [{name:'Igual à marca', hex:S.cor, same:true}, ...C.colors];
-  w.innerHTML = `<span class="k mono">${I('heart')} 4 · O mascote</span>
-  <h2>Escolha o mascote</h2>
+  w.innerHTML = `<span class="k mono">${I('heart')} 3 · O mascote</span>
+  <h2>Escolha o mascote que mais combina com o seu negócio</h2>
   <div class="mstage"><img id="mi" src="${mascURL()}" alt=""><div class="bubble" id="mb">${esc(pickLine('hello'))}</div></div>
-  <div class="mgrid">${MASCOTES.LIST.map(m=>`<button data-id="${m.id}" class="${S.mascote===m.id?'on':''}" aria-label="${esc(m.name)}"><img src="${MASCOTES.url(m.id, S.mascoteCor, 120)}" alt=""><small>${esc(m.name)}</small><em>${m.estilo}</em></button>`).join('')}</div>
+  <div class="mgrid">${MASCOTES.LIST.map(m=>`<button data-sfx data-id="${m.id}" class="${S.mascote===m.id?'on':''}" aria-label="${esc(m.name)}"><img src="${MASCOTES.url(m.id, S.mascoteCor, 120)}" alt=""><small>${esc(m.name)}</small><em>${m.estilo}</em></button>`).join('')}</div>
   <p class="mono" style="font-size:10.5px;margin-top:12px">Cor do mascote</p>
-  <div class="msw">${cores.map(c=>`<button style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}" class="${S.mascoteCor.toUpperCase()===c.hex.toUpperCase()?'on':''}">${c.same?'=':''}</button>`).join('')}</div>
+  <div class="msw">${cores.map(c=>`<button data-sfx style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}" class="${S.mascoteCor.toUpperCase()===c.hex.toUpperCase()?'on':''}">${c.same?'=':''}</button>`).join('')}</div>
   <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
   const refresh = () => {
     w.querySelector('#mi').src = mascURL();
@@ -169,17 +223,17 @@ function R_mascote(w){
     w.querySelectorAll('.msw button').forEach(b=>b.classList.toggle('on', b.dataset.hex.toUpperCase()===S.mascoteCor.toUpperCase()));
     saveChoices();
   };
-  w.querySelectorAll('.mgrid button').forEach(b => b.onclick = () => { S.mascote = b.dataset.id; w.querySelector('#mb').textContent = pickLine('hello'); refresh(); });
-  w.querySelectorAll('.msw button').forEach(b => b.onclick = () => { S.mascoteCor = b.dataset.hex.toUpperCase(); S.mascoteCorNome = b.dataset.n === 'Igual à marca' ? (S.corNome||'da marca') : b.dataset.n; refresh(); });
+  w.querySelectorAll('.mgrid button').forEach(b => b.onclick = () => { S.mascote = b.dataset.id; w.querySelector('#mb').textContent = pickLine('hello'); refresh(); SFX.play('pop'); });
+  w.querySelectorAll('.msw button').forEach(b => b.onclick = () => { S.mascoteCor = b.dataset.hex.toUpperCase(); S.mascoteCorNome = b.dataset.n === 'Igual à marca' ? (S.corNome||'da marca') : b.dataset.n; refresh(); SFX.play('color'); });
   w.querySelector('#ok').onclick = next;
 }
 
 function R_modo(w){
   w.innerHTML = `<span class="k mono">${I('gamepad-2')} 5 · A modalidade</span>
   <h2>Escolha o tipo de jogo</h2>
-  <div class="list">${C.modes.map(m=>`<button class="opt row${S.modo===m.id?' on':''}" data-id="${m.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(m.icon)}</span><span><b>${esc(m.name)}</b></span></button>`).join('')}</div>`;
+  <div class="grid modes">${C.modes.map(m=>`<button data-sfx class="opt mode${S.modo===m.id?' on':''}" data-id="${m.id}"><span class="ck">${I('zap')}</span><img class="mil" src="${ART['m_'+m.id]||''}" alt=""><b>${esc(m.name)}</b><small>${esc(m.sub||'')}</small></button>`).join('')}</div>`;
   w.querySelectorAll('.opt').forEach(b => b.onclick = () => {
-    S.modo = b.dataset.id; saveChoices();
+    S.modo = b.dataset.id; saveChoices(); SFX.play('select');
     w.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on', x===b));
     setTimeout(next, 260);
   });
@@ -187,10 +241,10 @@ function R_modo(w){
 
 function R_objetivo(w){
   w.innerHTML = `<span class="k mono">${I('target')} 6 · O objetivo</span>
-  <h2>O que o jogo precisa fazer pelo seu negócio?</h2>
-  <div class="list">${C.goals.map(g=>`<button class="opt row${S.objetivo===g.id?' on':''}" data-id="${g.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(g.icon)}</span><span><b>${esc(g.name)}</b></span></button>`).join('')}</div>`;
+  <h2>Esse advergame pode te servir de várias formas. Qual delas mais te atrai?</h2>
+  <div class="list">${C.goals.map(g=>`<button data-sfx class="opt row${S.objetivo===g.id?' on':''}" data-id="${g.id}"><span class="ck">${I('zap')}</span><span class="oi">${I(g.icon)}</span><span><b>${esc(g.name)}</b></span></button>`).join('')}</div>`;
   w.querySelectorAll('.opt').forEach(b => b.onclick = () => {
-    S.objetivo = b.dataset.id; saveChoices();
+    S.objetivo = b.dataset.id; saveChoices(); SFX.play('select');
     w.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on', x===b));
     setTimeout(next, 260);
   });
@@ -238,7 +292,7 @@ function rr(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r
 function newMatch(){
   const m = S.modo || 'chuva';
   G = { mode:m, t:0, score:0, combo:0, lives:C.startLives, buys:0, misses:0, over:false, paused:false, spawn:0.6,
-        items:[], fx:[], hold:{l:false,r:false,j:false}, inv:0, rare:0, rareCaught:0,
+        items:[], fx:[], conf:[], shake:0, hold:{l:false,r:false,j:false}, inv:0, rare:0, rareCaught:0,
         px:W/2, py:0, vy:0, ground:true, jumpT:0, stack:null, cells:[],
         held: makeItem('good'), joy:0, bubble:null, adT:6.5, adN:0 };
   G.held.kind = 'good';
@@ -249,7 +303,8 @@ function newMatch(){
 }
 function preloadIcons(){
   const cols = [onColor(S.cor), '#121212', '#FF4B1F', '#F3EEE4'];
-  const names = [...neg().items, 'x', 'gem', 'rocket', 'package'];
+  const names = [...neg().items, 'x', 'gem', 'rocket', 'package', neg().icon, ...((neg().scene||{}).props||[])];
+  cols.push(S.cor, 'rgba(18,18,18,.45)');
   return Promise.all(names.flatMap(n => cols.map(c => { const im = iconImg(n, c); return im.decode ? im.decode().catch(()=>{}) : Promise.resolve(); })));
 }
 let mascImg = null;
@@ -268,7 +323,7 @@ function startGame(){
   buildControls();
   requestAnimationFrame(() => { sizeCanvas(); newMatch(); hideOv(); hud(); showStart(); loop0(); });
 }
-function exitGame(){ $('#game').classList.remove('on'); cancelAnimationFrame(raf); raf=0; G=null; go(STEPS.length-1); }
+function exitGame(){ sceneKey = ''; $('#game').classList.remove('on'); cancelAnimationFrame(raf); raf=0; G=null; go(STEPS.length-1); }
 
 /* Controles: segurar (hold), sem swipe, área de toque grande */
 function buildControls(){
@@ -297,7 +352,7 @@ cv.addEventListener('pointerdown', e => {
 
 function press(){
   if(!G || G.paused || G.over) return;
-  if(G.mode==='corrida' && G.ground){ G.vy = -640; G.ground = false; G.jumpT = 0; }
+  if(G.mode==='corrida' && G.ground){ G.vy = -640; G.ground = false; G.jumpT = 0; SFX.play('jump'); }
   if(G.mode==='empilha') dropBlock();
 }
 
@@ -317,13 +372,15 @@ function gain(it, x, y){
   G.combo++; const pts = Math.round(base*mult()); G.score += pts;
   G.fx.push({x, y, txt:'+'+pts, t:0, col: it.kind==='gold' ? '#FFC21A' : '#D4FF3A'});
   G.held = { kind:it.kind, icon:it.icon }; G.joy = .35;
+  if(it.kind==='gold' || it.kind==='new'){ SFX.play('rare'); confetti(x, y, 18); } else SFX.play('gain', G.combo);
+  if(G.combo > 0 && G.combo % 10 === 0) confetti(W/2, H*.35, 28);
   if(it.kind==='gold' || it.kind==='new') say(pickLine('rare'), 2.2, 3);
   else if(G.combo > 0 && G.combo % 10 === 0) say(pickLine('combo'), 1.8, 2);
   else if(Math.random() < .18) say(pickLine('gain'), 1.2, 1);
 }
 function hurt(x, y, txt='-1 VIDA'){
   if(G.inv > 0) return;
-  G.lives--; G.combo = 0; G.inv = 1; G.fx.push({x, y, txt, t:0, col:'#FF4B1F'}); say(pickLine('hurt'), 1.4, 2);
+  G.lives--; G.combo = 0; G.inv = 1; G.shake = .25; G.fx.push({x, y, txt, t:0, col:'#FF4B1F'}); say(pickLine('hurt'), 1.4, 2); SFX.play('hurt');
   if(G.lives <= 0) outOfLives();
 }
 
@@ -336,6 +393,8 @@ function update(dt){
   else if(G.mode==='toque') upToque(dt, sp);
   else upEmpilha(dt, sp);
   G.fx.forEach(f=>f.t+=dt); G.fx = G.fx.filter(f=>f.t<.9);
+  G.shake = Math.max(0, (G.shake||0) - dt);
+  for(const p of G.conf){ p.t += dt; p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 520*dt; p.a += p.va*dt; } G.conf = G.conf.filter(p=>p.t < 1.4);
   G.joy = Math.max(0, G.joy-dt);
   if(G.bubble){ G.bubble.t += dt; if(G.bubble.t > G.bubble.dur) G.bubble = null; }
   G.adT -= dt;
@@ -378,7 +437,7 @@ function upCorrida(dt, sp){
   }
   G.items = G.items.filter(i=>!i.done);
 }
-function cellsGeom(){ const top = 30, gw = W-36, gh = H-170; const cw = gw/3, ch = Math.min(gh/3, cw*1.15); const oy = top + (gh-ch*3)/2; return {ox:18, oy, cw, ch}; }
+function cellsGeom(){ const top = AWN+30, gw = W-36, gh = H-170; const cw = gw/3, ch = Math.min(gh/3, cw*1.15); const oy = top + (gh-ch*3)/2; return {ox:18, oy, cw, ch}; }
 function upToque(dt, sp){
   G.spawn -= dt;
   if(G.spawn <= 0){
@@ -411,6 +470,7 @@ function dropBlock(){
   const st = G.stack, cur = st.cur, top = st.blocks[st.blocks.length-1];
   const l = Math.max(cur.x, top.x), r = Math.min(cur.x+cur.w, top.x+top.w), ov = r - l;
   const yTop = H - 40 - BH*st.blocks.length + st.cam;
+  SFX.play('drop');
   if(ov < 14){ st.drop = {x:cur.x, w:cur.w, y:yTop}; hurt(W/2, yTop-30, 'ERROU'); cur.x = cur.dir>0 ? -cur.w*.3 : W-cur.w*.7; return; }
   const perfect = Math.abs(cur.x - top.x) < 7;
   const nb = perfect ? {x:top.x, w:top.w} : {x:l, w:ov};
@@ -418,20 +478,84 @@ function dropBlock(){
   const it = makeItem(pickKind()==='gold' ? 'gold' : 'good'); nb.icon = it.icon;
   if(perfect){ G.combo += 2; it.kind = S.objetivo==='lancamento' && Math.random()<.4 ? 'new' : it.kind; }
   gain(it, nb.x + nb.w/2, yTop - 20);
-  if(perfect) G.fx.push({x:W/2, y:yTop-52, txt:'PERFEITO', t:0, col:'#D4FF3A'});
+  if(perfect){ G.fx.push({x:W/2, y:yTop-52, txt:'PERFEITO', t:0, col:'#D4FF3A'}); SFX.play('perfect'); confetti(nb.x + nb.w/2, yTop, 14); }
   cur.w = nb.w; cur.x = cur.dir>0 ? -cur.w*.3 : W - cur.w*.7;
 }
 
 /* ===== Desenho ===== */
+/* Fundo doodle (estilo papel de parede de chat) com os objetos do negócio, na cor da marca */
+let sceneKey = '', doodlePat = null, doodleImg = null;
+function buildScene(){
+  const k = S.negocio + '|' + S.cor; if(k === sceneKey) return; sceneKey = k; doodlePat = null;
+  const src = ART['d_' + (S.negocio || 'varejo')]; if(!src) return;
+  doodleImg = new Image();
+  doodleImg.onload = () => {
+    const sz = C.doodleTile || 300, c = document.createElement('canvas'); c.width = c.height = sz;
+    const x = c.getContext('2d'); x.drawImage(doodleImg, 0, 0, sz, sz);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = mixColor(S.cor, '#121212', .25); x.fillRect(0, 0, sz, sz);
+    doodlePat = ctx.createPattern(c, 'repeat');
+  };
+  doodleImg.src = src;
+}
+function mixColor(a, b, k){ const p = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16)); const A = p(a), B = p(b); return 'rgb(' + A.map((v,i)=>Math.round(v*(1-k)+B[i]*k)).join(',') + ')'; }
+function confetti(x, y, n){ if(!G) return; const cols = [S.cor, '#121212', '#D4FF3A', S.mascoteCor, '#fff'];
+  for(let i=0;i<n;i++){ const a = Math.random()*Math.PI*2, v = 140 + Math.random()*220; G.conf.push({x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v - 180, t:0, a:Math.random()*6, va:(Math.random()-.5)*14, c:cols[i%cols.length], w:5+Math.random()*4}); } }
+/* Toldo da fachada com o nome e o ícone do negócio */
+const AWN = 46;
+function drawAwning(){
+  const n = 9, sw = W/n, y0 = 24;
+  ctx.fillStyle = '#121212'; ctx.fillRect(0, y0-2, W, 4);
+  for(let i=0;i<n;i++){ ctx.fillStyle = i%2 ? '#fff8ee' : S.cor; ctx.fillRect(i*sw, y0, sw+1, AWN-14);
+    ctx.beginPath(); ctx.arc(i*sw + sw/2, y0 + AWN-14, sw/2, 0, Math.PI); ctx.fill(); }
+  ctx.strokeStyle = '#121212'; ctx.lineWidth = 2; ctx.beginPath();
+  for(let i=0;i<n;i++) ctx.arc(i*sw + sw/2, y0 + AWN-14, sw/2, Math.PI, 0, true); ctx.stroke();
+  // placa
+  const nm = (S.nome||'Seu negócio'); ctx.font = '800 15px "Bricolage Grotesque", sans-serif';
+  const tw = Math.min(W-90, ctx.measureText(nm).width), pw = tw + 48, px = (W-pw)/2, py = y0 + 4;
+  ctx.fillStyle = '#121212'; rr(px, py, pw, 26, 13); ctx.fill();
+  const im = iconImg(neg().icon, S.cor); if(im.complete && im.naturalWidth) ctx.drawImage(im, px+8, py+4, 18, 18);
+  ctx.fillStyle = '#F3EEE4'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.save(); ctx.beginPath(); ctx.rect(px+30, py, pw-36, 26); ctx.clip(); ctx.fillText(nm, px+32, py+14); ctx.restore();
+  ctx.textBaseline = 'alphabetic';
+}
+/* Balcão/chão com os objetos do negócio repetidos */
+function drawFloor(y, hgt){
+  ctx.fillStyle = '#121212'; ctx.fillRect(0, y, W, hgt);
+  ctx.fillStyle = S.cor; ctx.fillRect(0, y, W, 4);
+  const props = (neg().scene && neg().scene.props) || [neg().icon], step = 46, off = G.mode==='corrida' ? (G.t*230) % step : 0;
+  ctx.globalAlpha = .55;
+  for(let i=-1, x=-off; x < W+step; i++, x += step){ const im = iconImg(props[((i%props.length)+props.length)%props.length], S.cor); if(im.complete && im.naturalWidth && hgt > 18) ctx.drawImage(im, x+12, y+8, 18, 18); }
+  ctx.globalAlpha = 1;
+}
+/* Fachadas passando ao fundo (corrida) */
+function drawStreet(ground){
+  const bw = 120, sp = (G.t*70) % bw, props = (neg().scene && neg().scene.props) || [neg().icon];
+  for(let i=0, x=-sp; x < W+bw; i++, x += bw){
+    const k = Math.floor((G.t*70)/bw) + i, hh = 120 + (k%3)*26, y = ground - hh;
+    ctx.fillStyle = 'rgba(255,248,238,.85)'; ctx.strokeStyle = 'rgba(18,18,18,.35)'; ctx.lineWidth = 2;
+    rr(x+6, y, bw-12, hh, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = k%2 ? S.cor : mixColor(S.cor, '#ffffff', .55); ctx.globalAlpha = .7; ctx.fillRect(x+6, y+10, bw-12, 14); ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(18,18,18,.12)'; rr(x+bw/2-14, ground-46, 28, 46, 4); ctx.fill();
+    const im = iconImg(props[((k%props.length)+props.length)%props.length], 'rgba(18,18,18,.45)'); if(im.complete && im.naturalWidth) ctx.drawImage(im, x+bw/2-13, y+34, 26, 26);
+  }
+}
+function drawConfetti(){ for(const p of G.conf){ ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p.t/1.4); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-p.w/2, -p.w/4, p.w, p.w/2); ctx.restore(); } }
 function draw(){
   if(!G) return;
-  ctx.fillStyle = '#F3EEE4'; ctx.fillRect(0,0,W,H);
+  buildScene();
+  ctx.save();
+  if(G.shake > 0) ctx.translate((Math.random()-.5)*8*G.shake/.25, (Math.random()-.5)*8*G.shake/.25);
+  ctx.fillStyle = '#F3EEE4'; ctx.fillRect(-10,-10,W+20,H+20);
+  if(doodlePat){ ctx.save(); ctx.globalAlpha = C.doodleAlpha ?? .16; const o = (G.t*8) % (C.doodleTile||300); ctx.translate(-o, -o); ctx.fillStyle = doodlePat; ctx.fillRect(0, 0, W + o + 10, H + o + 10); ctx.restore(); }
   // marca d'água com o nome do negócio
-  ctx.save(); ctx.globalAlpha = .08; ctx.fillStyle = S.cor; ctx.textAlign = 'center';
+  ctx.save(); ctx.globalAlpha = .06; ctx.fillStyle = S.cor; ctx.textAlign = 'center';
   const nm = (S.nome||'').toUpperCase();
   ctx.font = '800 60px "Bricolage Grotesque", sans-serif'; const fs = Math.max(22, Math.min(60, 60 * (W-24) / Math.max(1, ctx.measureText(nm).width)));
   ctx.font = '800 ' + Math.floor(fs) + 'px "Bricolage Grotesque", sans-serif'; for(let i=0;i<5;i++) ctx.fillText(nm, W/2, 120 + i*H/5 - (G.t*20 % (H/5))); ctx.restore();
+  if(G.mode==='corrida') drawStreet(H-110);
   if(G.mode==='chuva') drawChuva(); else if(G.mode==='corrida') drawCorrida(); else if(G.mode==='toque') drawToque(); else drawEmpilha();
+  drawAwning();
+  drawConfetti();
   // barra do tempo da partida
   const p = Math.min(1, G.t / C.matchSeconds);
   ctx.fillStyle = 'rgba(18,18,18,.12)'; rr(14, 10, W-28, 8, 4); ctx.fill();
@@ -440,7 +564,8 @@ function draw(){
   ctx.textAlign = 'center'; ctx.font = '800 22px "Bricolage Grotesque", sans-serif';
   for(const f of G.fx){ ctx.globalAlpha = 1 - f.t/.9; ctx.fillStyle = '#121212'; ctx.fillText(f.txt, f.x+2, f.y - f.t*40 + 2); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y - f.t*40); }
   ctx.globalAlpha = 1;
-  if(G.combo >= 5){ ctx.font = '500 13px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'right'; ctx.fillText('COMBO x'+mult().toFixed(1).replace('.0',''), W-16, 38); }
+  if(G.combo >= 5){ ctx.font = '500 13px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'right'; ctx.fillText('COMBO x'+mult().toFixed(1).replace('.0',''), W-16, AWN+40); }
+  ctx.restore();
 }
 /* Mascote segurando o último produto pego, com pulinho de alegria */
 function drawMascot(x, baseY, h){
@@ -487,14 +612,14 @@ function token(it, x, y, r){
 }
 function drawChuva(){
   for(const it of G.items) token(it, it.x, it.y, it.r);
-  ctx.fillStyle = '#121212'; ctx.fillRect(0, H-22, W, 22);
+  drawFloor(H-22, 22);
   drawMascot(G.px, H-20, 100);
   drawBubble(G.px, H-122);
 }
 function drawCorrida(){
   const ground = H-110;
-  ctx.fillStyle = '#121212'; ctx.fillRect(0, ground, W, 4);
-  ctx.fillStyle = 'rgba(18,18,18,.1)'; for(let i=0;i<10;i++){ const x = ((i*60 - G.t*230) % 600 + 600) % 600 - 30; ctx.fillRect(x, ground+18, 30, 4); }
+  drawFloor(ground, H-ground);
+  ctx.fillStyle = 'rgba(243,238,228,.12)'; for(let i=0;i<10;i++){ const x = ((i*60 - G.t*230) % 600 + 600) % 600 - 30; ctx.fillRect(x, ground+18, 30, 4); }
   for(const it of G.items){
     if(it.kind==='box'){ ctx.fillStyle = '#121212'; rr(it.x-it.w/2, ground-it.h, it.w, it.h, 6); ctx.fill(); const im = iconImg('package', '#F3EEE4'); if(im.complete) ctx.drawImage(im, it.x-11, ground-it.h/2-11, 22, 22); }
     else token(it, it.x, it.y, 20);
@@ -510,13 +635,14 @@ function drawToque(){
     const k = Math.min(1, it.life/.12) * (it.life > it.ttl-.12 ? Math.max(0,(it.ttl-it.life)/.12) : 1);
     token(it, cx, cy, Math.max(1, (g.cw*.36) * k));
   }
+  drawFloor(H-8, 8);
   drawMascot(58, H-6, 112);
   drawBubble(150, H-84, true);
 }
 function drawEmpilha(){
   const st = G.stack;
   const yOf = i => H - 40 - BH*(i+1) + st.cam;
-  ctx.fillStyle = '#121212'; ctx.fillRect(0, H-40+st.cam, W, 400);
+  drawFloor(H-40+st.cam, 400);
   st.blocks.forEach((b,i) => { const y = yOf(i); if(y > H+40) return;
     ctx.fillStyle = i%2 ? S.cor : '#121212'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5; rr(b.x, y, b.w, BH-3, 8); ctx.fill(); ctx.stroke();
     if(b.icon && b.w > 36){ const im = iconImg(b.icon, i%2 ? onColor(S.cor) : '#F3EEE4'); if(im.complete) ctx.drawImage(im, b.x+b.w/2-11, y+5, 22, 22); }
@@ -524,7 +650,7 @@ function drawEmpilha(){
   const cy = yOf(st.blocks.length);
   ctx.fillStyle = st.blocks.length%2 ? S.cor : '#121212'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5; rr(st.cur.x, cy, st.cur.w, BH-3, 8); ctx.fill(); ctx.stroke();
   if(st.drop){ ctx.globalAlpha = .5; ctx.fillStyle = '#121212'; rr(st.drop.x, st.drop.y, st.drop.w, BH-3, 8); ctx.fill(); ctx.globalAlpha = 1; }
-  ctx.font = '500 12px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'left'; ctx.fillText('ANDAR ' + (st.blocks.length-1), 16, 38);
+  ctx.font = '500 12px "DM Mono", monospace'; ctx.fillStyle = '#121212'; ctx.textAlign = 'left'; ctx.fillText('ANDAR ' + (st.blocks.length-1), 16, AWN+40);
   drawMascot(W-48, H-6, 96);
   drawBubble(W-48, H-106);
 }
@@ -558,7 +684,7 @@ function showStart(){
     <h3>${esc(S.nome||'Seu negócio')}</h3>${mascHTML(fala(C.mascotLines.goal[S.objetivo]||''))}
     <button class="btn" id="ovGo"><span>Valendo!</span><span class="dot">${I('play')}</span></button>
     <button class="btn ghost" id="ovBack">${I('arrow-left')} Voltar e mudar o jogo</button>`);
-  $('#ovGo').onclick = () => { hideOv(); G.paused = false; say(pickLine('start'), 2.2, 2); };
+  $('#ovGo').onclick = () => { hideOv(); G.paused = false; say(pickLine('start'), 2.2, 2); SFX.play('start'); };
   $('#ovBack').onclick = exitGame;
 }
 function outOfLives(){
@@ -568,14 +694,14 @@ function outOfLives(){
     <h3>Acabaram as vidas.</h3>
     ${canBuy ? `<button class="btn" id="ovBuy"><span>Simular uma compra</span><span class="dot">${I('hand-coins')}</span></button>` : ''}
     <button class="btn ghost" id="ovEnd">Ver meu resultado</button>`);
-  const b = $('#ovBuy'); if(b) b.onclick = () => { G.buys++; G.lives = 1; G.inv = 1.2; G.fx.push({x:W/2, y:H/2, txt:'+1 VIDA', t:0, col:'#D4FF3A'}); say(pickLine('buy'), 2, 3); hideOv(); G.paused = false; hud(); };
+  const b = $('#ovBuy'); if(b) b.onclick = () => { SFX.play('buy'); G.buys++; G.lives = 1; G.inv = 1.2; G.fx.push({x:W/2, y:H/2, txt:'+1 VIDA', t:0, col:'#D4FF3A'}); say(pickLine('buy'), 2, 3); hideOv(); G.paused = false; hud(); };
   $('#ovEnd').onclick = () => endMatch(false);
 }
 function endMatch(byDemo){
   if(!G || G.over) return;
   G.over = true; G.paused = true; store.set({demoUsed});
   S.last = G.score; S.best = Math.max(S.best||0, G.score); saveChoices();
-  hud(); draw();
+  hud(); draw(); SFX.play('end');
   showResult(byDemo || demoLeft() <= 0);
 }
 function resultBlock(sc){
@@ -594,7 +720,7 @@ function showResult(locked){
   const sc = G.score;
   showOv(`<span class="k mono">${I('trophy')} ${locked ? 'Fim do teste' : 'Fim da partida'}</span>
     <div class="score"><span class="n">${sc}</span><span class="mono">pontos</span></div>
-    ${mascHTML(pickLine('end'))}
+    ${mascHTML(fala(C.mascotLines.endSell))}
     ${resultBlock(sc)}
     ${waCTA('Quero esse jogo no meu negócio', 'Chama a Montaggio no WhatsApp')}
     ${locked ? '' : `<button class="btn ghost" id="ovAgain">${I('rotate-ccw')} Jogar de novo · resta ${fmt(demoLeft())}</button>`}
@@ -603,6 +729,7 @@ function showResult(locked){
   $('#ovOut').onclick = exitGame;
 }
 function showLock(){
+  SFX.play('lock');
   $('#game').classList.add('on'); buildControls(); sizeCanvas(); loadMascot(); if(!G) newMatch(); G.over = true; G.paused = true; draw(); hud();
   showOv(`${mascHTML('Gostou? Fala com a Montaggio e me coloca no seu balcão!')}
     <h3>Seus 2 minutos de teste acabaram.</h3>
@@ -629,5 +756,5 @@ window.__mtg = {
   setDemoUsed(v){ demoUsed = v; store.set({demoUsed}); }
 };
 
-MASCOTES.ready.then(() => { if((step === 0 || step >= 4) && !$('#game').classList.contains('on')) go(step, true); });
+MASCOTES.ready.then(() => { if((step === 0 || step >= 3) && !$('#game').classList.contains('on')) go(step, true); });
 go(0);

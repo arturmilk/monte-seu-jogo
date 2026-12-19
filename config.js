@@ -35,6 +35,8 @@ window.MTG_CONFIG = {
     hurt:   ['Opa!', 'Quase!', 'Calma, tem mais!'],
     buy:    ['Comprou? Ganhou vida!', 'Uma compra = uma vida!'],
     end:    ['Volta amanhã pra bater esse recorde!', 'Te espero na {nome}!'],
+    // Fala do mascote na tela de fim de partida
+    endSell: 'Tá jogando até agora? Bom sinal. Mas imagina um jogo feito perfeitamente pra você? Marca uma conversa!',
     goal: {
       fidelizar:  'Completa o cartão e troca no balcão da {nome}!',
       desconto:   'Mais pontos, mais desconto na {nome}!',
@@ -44,21 +46,33 @@ window.MTG_CONFIG = {
     }
   },
 
+  // Som: efeitos curtos sintetizados (sem música). O botão de alto-falante liga e desliga.
+  soundVolume: 0.5,
+  // Fundo doodle do jogo: tamanho do ladrilho (px) e opacidade
+  doodleTile: 300,
+  doodleAlpha: 0.16,
+
   businesses: [
-    { id: 'varejo',      name: 'Varejo e loja',          icon: 'shopping-bag', ex: 'Roupa, presentes, conveniência',
-      items: ['shirt', 'shopping-bag', 'tag', 'watch', 'glasses', 'gift'], prize: 'um brinde da loja', perk: 'frete grátis e pré-venda' },
-    { id: 'alimentacao', name: 'Padaria e alimentação',  icon: 'croissant',    ex: 'Padaria, café, doceria, açaí',
-      items: ['croissant', 'coffee', 'cookie', 'cake-slice', 'sandwich', 'ice-cream-cone'], prize: 'um café da casa', perk: 'fornada reservada' },
-    { id: 'restaurante', name: 'Restaurante e lanchonete', icon: 'utensils-crossed', ex: 'Restaurante, pizzaria, lanchonete',
-      items: ['pizza', 'soup', 'salad', 'sandwich', 'ice-cream-cone', 'fish'], prize: 'uma sobremesa', perk: 'mesa reservada' },
-    { id: 'servicos',    name: 'Serviços',               icon: 'scissors',     ex: 'Salão, barbearia, oficina, lava-jato',
-      items: ['scissors', 'wrench', 'sparkles', 'car', 'spray-can', 'star'], prize: 'um serviço de cortesia', perk: 'horário preferencial' },
-    { id: 'pet',         name: 'Pet shop',               icon: 'paw-print',    ex: 'Pet shop, banho e tosa, agropet',
-      items: ['bone', 'paw-print', 'fish', 'heart', 'gift', 'sparkles'], prize: 'um petisco pro pet', perk: 'banho com hora marcada' },
-    { id: 'beleza',      name: 'Beleza e cuidado',       icon: 'droplet',      ex: 'Cosméticos, perfumaria, farmácia*',
-      items: ['droplet', 'sparkles', 'spray-can', 'heart', 'gift', 'star'], prize: 'um item de cuidado', perk: 'kit de amostras' }
+    { id: 'varejo',      name: 'Varejo e loja',          icon: 'shopping-bag',  ex: 'Roupa, presentes, conveniência',
+      items: ['shirt', 'shopping-bag', 'tag', 'watch', 'glasses', 'gift'], prize: 'um brinde da loja', perk: 'frete grátis e pré-venda',
+      scene: { sign: 'store', props: ['shopping-bag', 'tag', 'gift'] } },
+    { id: 'restaurante', name: 'Restaurantes e hotéis',  icon: 'concierge-bell', ex: 'Restaurante, pousada, hotel',
+      items: ['soup', 'salad', 'pizza', 'key-round', 'bed-double', 'cake-slice'], prize: 'uma sobremesa da casa', perk: 'mesa ou quarto reservado',
+      scene: { sign: 'hotel', props: ['chef-hat', 'concierge-bell', 'utensils-crossed'] } },
+    { id: 'bares',       name: 'Bares e lanchonetes',    icon: 'hamburger',     ex: 'Lanchonete, hamburgueria, café, açaí',
+      items: ['hamburger', 'cup-soda', 'sandwich', 'popcorn', 'donut', 'ice-cream-cone'], prize: 'um refri ou suco da casa', perk: 'combo com prioridade',
+      scene: { sign: 'store', props: ['cup-soda', 'hamburger', 'coffee'] } },
+    { id: 'servicos',    name: 'Serviços',               icon: 'wrench',        ex: 'Oficina, lava-jato, assistência, consultoria',
+      items: ['wrench', 'hammer', 'laptop', 'car', 'briefcase', 'star'], prize: 'um serviço de cortesia', perk: 'horário preferencial',
+      scene: { sign: 'store', props: ['wrench', 'hammer', 'briefcase'] } },
+    { id: 'hospitais',   name: 'Hospitais',              icon: 'hospital',      ex: 'Hospital, clínica, laboratório*',
+      items: ['heart-pulse', 'stethoscope', 'thermometer', 'bandage', 'apple', 'heart'], prize: 'um brinde de saúde', perk: 'agendamento facilitado',
+      scene: { sign: 'hospital', props: ['stethoscope', 'heart-pulse', 'cross'] } },
+    { id: 'beleza',      name: 'Cuidado e beleza',       icon: 'sparkles',      ex: 'Salão, barbearia, estética, perfumaria',
+      items: ['scissors', 'droplet', 'spray-can', 'brush', 'flower-2', 'sparkles'], prize: 'um item de cuidado', perk: 'horário preferencial',
+      scene: { sign: 'store', props: ['scissors', 'flower-2', 'brush'] } }
   ],
-  businessNote: '* Em farmácia, o produto do jogo não pode ser medicamento.',
+  businessNote: '* Saúde: o jogo não mostra medicamento nem promete tratamento. Conferir as regras de publicidade médica com o jurídico antes de usar com cliente real.',
 
   // Paleta: as 4 primeiras são da Montaggio; as outras cobrem marcas comuns.
   colors: [
@@ -75,10 +89,10 @@ window.MTG_CONFIG = {
   ],
 
   modes: [
-    { id: 'chuva',   name: 'Chuva de produtos', icon: 'gift',        how: 'Segure ◀ ou ▶ e pegue o que cai. Desvie do X.', ref: 'Do jeito do Happy Hour, o mais fácil do cardápio.' },
-    { id: 'corrida', name: 'Corrida',           icon: 'footprints',  how: 'Toque em PULAR para passar das caixas e pegar os produtos.', ref: 'Do jeito do Fuga do Poser.' },
-    { id: 'toque',   name: 'Toque rápido',      icon: 'target',      how: 'Toque nos produtos que aparecem. Não toque no X.', ref: 'Reflexo puro, entende em 5 segundos.' },
-    { id: 'empilha', name: 'Empilha',           icon: 'layers',      how: 'Toque em SOLTAR na hora certa e suba a torre.', ref: 'Montaggio quer dizer "montagem".' }
+    { id: 'chuva',   name: 'Chuva de produtos', icon: 'gift',        sub: 'Pegue o que cai do céu', how: 'Segure ◀ ou ▶ e pegue o que cai. Desvie do X.', ref: 'Do jeito do Happy Hour, o mais fácil do cardápio.' },
+    { id: 'corrida', name: 'Corrida',           icon: 'footprints',  sub: 'Pule os obstáculos', how: 'Toque em PULAR para passar das caixas e pegar os produtos.', ref: 'Do jeito do Fuga do Poser.' },
+    { id: 'toque',   name: 'Toque rápido',      icon: 'target',      sub: 'Toque rápido no que aparece', how: 'Toque nos produtos que aparecem. Não toque no X.', ref: 'Reflexo puro, entende em 5 segundos.' },
+    { id: 'empilha', name: 'Empilha',           icon: 'layers',      sub: 'Empilhe na hora certa', how: 'Toque em SOLTAR na hora certa e suba a torre.', ref: 'Montaggio quer dizer "montagem".' }
   ],
 
   goals: [
