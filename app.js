@@ -638,11 +638,16 @@ function drawBubble(ax, ay, side){
   let bx, by;
   if(side){ bx = Math.min(W-8-bw, ax); by = ay - bh; }
   else { bx = Math.max(8, Math.min(W-8-bw, ax - bw/2)); by = ay - bh - 12; }
-  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5;
-  rr(bx, by, bw, bh, 14); ctx.fill(); ctx.stroke();
+  // balão e rabinho num contorno só (sem emenda nem borda atravessando o rabinho)
+  const r = side ? Math.min(14, (bh-14)/2) : 14;
   ctx.beginPath();
-  if(side){ ctx.moveTo(bx+2, by+bh-22); ctx.lineTo(bx-12, by+bh-6); ctx.lineTo(bx+2, by+bh-10); }
-  else { const tx = Math.max(bx+14, Math.min(bx+bw-14, ax)); ctx.moveTo(tx-8, by+bh-1); ctx.lineTo(tx, by+bh+11); ctx.lineTo(tx+8, by+bh-1); }
+  ctx.moveTo(bx+r, by); ctx.lineTo(bx+bw-r, by); ctx.arcTo(bx+bw, by, bx+bw, by+r, r);
+  ctx.lineTo(bx+bw, by+bh-r); ctx.arcTo(bx+bw, by+bh, bx+bw-r, by+bh, r);
+  if(!side){ const tx = Math.max(bx+r+9, Math.min(bx+bw-r-9, ax)); ctx.lineTo(tx+8, by+bh); ctx.lineTo(tx, by+bh+12); ctx.lineTo(tx-8, by+bh); }
+  ctx.lineTo(bx+r, by+bh); ctx.arcTo(bx, by+bh, bx, by+bh-r, r);
+  if(side){ const cy = by + bh/2; ctx.lineTo(bx, cy+6); ctx.lineTo(bx-13, cy+9); ctx.lineTo(bx, cy-5); }
+  ctx.lineTo(bx, by+r); ctx.arcTo(bx, by, bx+r, by, r); ctx.closePath();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#121212'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#121212'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   lines.forEach((l,i) => ctx.fillText(l, bx+11, by+21+i*17));
@@ -684,7 +689,7 @@ function drawToque(){
   }
   drawFloor(H-8, 8);
   drawMascot(58, H-6, 112);
-  drawBubble(150, H-84, true);
+  const mw = mascImg ? 112*mascImg.width/mascImg.height : 67; drawBubble(Math.min(W-160, 58 + mw*.42 + 14), H-76, true);
 }
 function drawEmpilha(){
   const st = G.stack, n = st.blocks.length;
@@ -805,6 +810,7 @@ window.__mtg = {
   items(){ return G ? G.items.map(i=>({kind:i.kind, cell:i.cell, x:i.x, y:i.y})) : []; },
   geom(){ return Object.assign(cellsGeom(), {W, H}); },
   setDemoUsed(v){ demoUsed = v; store.set({demoUsed}); },
+  say(t){ say(t, 3, 9); },
   body(){ return G && { tilt:+G.body.tilt.toFixed(3), sq:+G.body.sq.toFixed(3), vx:Math.round(G.vx) }; }
 };
 
