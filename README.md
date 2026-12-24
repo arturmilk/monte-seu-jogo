@@ -5,11 +5,11 @@ Página para o link da bio do Instagram. A pessoa monta o jogo do próprio negó
 Inspirado no "Monte o Seu Grande Dia" da Domi (telas com barra de progresso, uma escolha por tela, sem rolagem), no design system da Montaggio (papel, tinta, laranja, lime e cobalto; Bricolage Grotesque e DM Mono; moeda "+1 vida"; faixa "compra ✺ joga ✺ consome ✺ volta").
 
 ## Fluxo
-1. Abertura: "Em 2 minutos você vai entender a magia da Montaggio." Botão "Montar meu jogo".
-2. Negócio: Varejo e loja, Restaurantes e hotéis, Bares e lanchonetes (sem bebida alcoólica), Serviços, Hospitais e Cuidado e beleza. Os produtos, o fundo e a fachada do jogo mudam conforme a escolha.
+1. Abertura: "Em 2 minutos você vai entender a magia da Montaggio." Botão "Montar meu jogo". Sem a lista de etapas (tirada em 24/12/2026).
+2. Negócio: Varejo e lojas, Restaurantes e hotéis, Bares e lanchonetes (sem bebida alcoólica), Serviços, Hospitais, Cuidado e beleza, Entretenimento e SaaS e loja online. Os produtos, o fundo e a fachada do jogo mudam conforme a escolha.
 3. Nome do negócio (2 a 20 caracteres). Aparece no placar, no toldo e no jogo.
 4. Mascote: "Escolha o mascote que mais combina com o seu negócio". 10 propostas geradas no Higgsfield (Gatinho, Chefe, Raposa, Atendente, Sacolinha, Robô, Ursinho, Pixel, Herói, Formas), com a cor do mascote à parte.
-5. Cores da marca: principal e secundária (abas), 10 cores ou uma personalizada em cada. Vem depois do mascote. A secundária aparece no toldo, na barra de tempo, nos blocos do Empilha, nas fachadas e no confete.
+5. Cores da marca: principal e secundária (abas), 10 cores em cada (o seletor de cor personalizada foi tirado em 24/12/2026). Vem depois do mascote. A secundária aparece no toldo, na barra de tempo, nos blocos do Empilha, nas fachadas e no confete.
 6. Modalidade: 4 cartões com ilustração do Higgsfield mostrando a mecânica (cesta pegando o que cai, personagem pulando a caixa, tabuleiro com o dedo tocando, blocos empilhando).
 7. Objetivo: "Esse advergame pode te servir de várias formas. Qual delas mais te atrai?"
 8. Ficha do jogo + Jogar + CTA de WhatsApp.

@@ -60,7 +60,7 @@ window.MTG_CONFIG = {
              tiltSpring: 170, tiltDamp: 11, squashSpring: 260, squashDamp: 10 },
 
   businesses: [
-    { id: 'varejo',      name: 'Varejo e loja',          icon: 'shopping-bag',  ex: 'Roupa, presentes, conveniência',
+    { id: 'varejo',      name: 'Varejo e lojas',         icon: 'shopping-bag',  ex: 'Roupa, presentes, conveniência',
       items: ['shirt', 'shopping-bag', 'tag', 'watch', 'glasses', 'gift'], prize: 'um brinde da loja', perk: 'frete grátis e pré-venda',
       scene: { sign: 'store', props: ['shopping-bag', 'tag', 'gift'] } },
     { id: 'restaurante', name: 'Restaurantes e hotéis',  icon: 'concierge-bell', ex: 'Restaurante, pousada, hotel',
@@ -77,7 +77,13 @@ window.MTG_CONFIG = {
       scene: { sign: 'hospital', props: ['stethoscope', 'heart-pulse', 'cross'] } },
     { id: 'beleza',      name: 'Cuidado e beleza',       icon: 'sparkles',      ex: 'Salão, barbearia, estética, perfumaria',
       items: ['scissors', 'droplet', 'spray-can', 'brush', 'flower-2', 'sparkles'], prize: 'um item de cuidado', perk: 'horário preferencial',
-      scene: { sign: 'store', props: ['scissors', 'flower-2', 'brush'] } }
+      scene: { sign: 'store', props: ['scissors', 'flower-2', 'brush'] } },
+    { id: 'entretenimento', name: 'Entretenimento',   icon: 'ticket',        ex: 'Cinema, eventos, parque, games',
+      items: ['ticket', 'popcorn', 'clapperboard', 'music', 'gamepad-2', 'party-popper'], prize: 'um ingresso de cortesia', perk: 'entrada antecipada',
+      scene: { sign: 'store', props: ['ticket', 'mic-vocal', 'drama'] } },
+    { id: 'saas',        name: 'SaaS e loja online',     icon: 'monitor-smartphone', ex: 'Software, app, e-commerce',
+      items: ['laptop', 'smartphone', 'cloud', 'shopping-cart', 'package', 'mouse-pointer-click'], prize: 'um mês grátis ou frete grátis', perk: 'acesso antecipado às novidades',
+      scene: { sign: 'store', props: ['laptop', 'cloud', 'truck'] } }
   ],
   businessNote: '* Saúde: o jogo não mostra medicamento nem promete tratamento. Conferir as regras de publicidade médica com o jurídico antes de usar com cliente real.',
 

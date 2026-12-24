@@ -151,7 +151,6 @@ function R_intro(w){
   w.innerHTML = `<div class="logo">montaggio<sup>®</sup></div>
   <div class="hero"><span class="k mono">${I('gamepad-2')} Monte o seu jogo</span>
     <h1 style="margin-top:12px">Em 2 minutos você vai entender a <span class="or">magia</span> da Montaggio.</h1>
-    <div class="steps mono"><span>Negócio</span><span>Nome</span><span>Mascote</span><span>Cor</span><span>Modalidade</span><span>Objetivo</span></div>
   </div>
   <div class="ticker mono"><div>compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺ compra ✺ joga ✺ consome ✺ volta ✺&nbsp;</div></div>
   <div class="trio">${[['gato','#FF4B1F'],['robo','#2A3CFF'],['sacola','#FF4B1F'],['atendente','#2A3CFF']].map(([id,c])=>`<img src="${MASCOTES.url(id,c,240)}" alt="">`).join('')}</div>
@@ -198,7 +197,6 @@ function R_cor(w){
   <div class="brand duo"><span class="bi">${I(neg().icon)}</span><span><b>${esc(S.nome||'Seu negócio')}</b><small class="mono" id="cn"></small></span></div>
   <div class="tabs" role="tablist"><button data-sfx data-t="1" class="on"><i class="dotc" id="d1"></i>Principal</button><button data-sfx data-t="2"><i class="dotc" id="d2"></i>Secundária</button></div>
   <div class="sw">${C.colors.map(c=>`<button data-sfx style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}"></button>`).join('')}</div>
-  <label class="custom"><input type="color" id="cc" value="${S.cor}"> Outra cor (toque para escolher)</label>
   <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
   const paint = () => {
     w.querySelector('#cn').textContent = (S.corNome||'') + ' + ' + (S.cor2Nome||'');
@@ -206,7 +204,6 @@ function R_cor(w){
     w.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', +b.dataset.t===alvo));
     w.querySelectorAll('.sw button').forEach(b=>{ const hx=b.dataset.hex.toUpperCase(); const on = hx===sel(); const other = hx===(alvo===1?S.cor2:S.cor);
       b.classList.toggle('on',on); b.innerHTML = on ? I('zap') : other ? `<span class="mono" style="font-size:11px">${alvo===1?'2ª':'1ª'}</span>` : ''; });
-    w.querySelector('#cc').value = sel();
   };
   const pick = (hex, name) => {
     if(alvo===1){ S.cor = hex.toUpperCase(); S.corNome = name; } else { S.cor2 = hex.toUpperCase(); S.cor2Nome = name; }
@@ -214,7 +211,6 @@ function R_cor(w){
   };
   w.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { alvo = +b.dataset.t; SFX.play('select'); paint(); });
   w.querySelectorAll('.sw button').forEach(b => b.onclick = () => pick(b.dataset.hex, b.dataset.n));
-  w.querySelector('#cc').oninput = e => pick(e.target.value, 'Personalizada ' + e.target.value.toUpperCase());
   w.querySelector('#ok').onclick = next;
   paint();
 }
