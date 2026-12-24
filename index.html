@@ -206,6 +206,17 @@ h2{font-weight:800;font-size:31px;line-height:.95;letter-spacing:-.04em;margin:1
 .tabs button.on{background:var(--tinta);color:var(--papel)}
 .tabs .dotc{width:16px;height:16px;border-radius:50%;border:1.5px solid currentColor;display:inline-block}
 .sw{margin-top:14px!important}
+.morecor{display:flex;align-items:center;gap:10px;width:100%;margin-top:12px;padding:8px 12px;border:1.5px solid var(--tinta);border-radius:99px;background:#fff8ee;font-weight:700;font-size:14px;color:var(--tinta)}
+.morecor span{flex:1;text-align:left}
+.morecor .rb{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--tinta);background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);flex:none}
+.morecor .cur{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--tinta);flex:none}
+.morecor.on{background:var(--tinta);color:var(--papel)}
+.picker{margin-top:10px;display:grid;gap:10px}
+.picker[hidden]{display:none}
+.picker .sv{position:relative;height:110px;border-radius:16px;border:1.5px solid var(--tinta);touch-action:none;cursor:crosshair}
+.picker .hue{position:relative;height:30px;border-radius:99px;border:1.5px solid var(--tinta);background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);touch-action:none;cursor:ew-resize}
+.picker .hd{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--tinta),0 2px 6px rgba(0,0,0,.3);pointer-events:none}
+.picker .hue .hd{top:50%}
 </style>
 </head>
 <body>
@@ -235,11 +246,11 @@ h2{font-weight:800;font-size:31px;line-height:.95;letter-spacing:-.04em;margin:1
   </section>
 </div>
 
-<script src="config.js?v=5"></script>
-<script src="icons.js?v=5"></script>
-<script src="mascotes-data.js?v=5"></script>
-<script src="mascotes.js?v=5"></script>
-<script src="arte-data.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="icons.js?v=6"></script>
+<script src="mascotes-data.js?v=6"></script>
+<script src="mascotes.js?v=6"></script>
+<script src="arte-data.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

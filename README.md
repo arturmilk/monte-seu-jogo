@@ -9,7 +9,7 @@ Inspirado no "Monte o Seu Grande Dia" da Domi (telas com barra de progresso, uma
 2. Negócio: Varejo e lojas, Restaurantes e hotéis, Bares e lanchonetes (sem bebida alcoólica), Serviços, Hospitais, Cuidado e beleza, Entretenimento e SaaS e loja online. Os produtos, o fundo e a fachada do jogo mudam conforme a escolha.
 3. Nome do negócio (2 a 20 caracteres). Aparece no placar, no toldo e no jogo.
 4. Mascote: "Escolha o mascote que mais combina com o seu negócio". 10 propostas geradas no Higgsfield (Gatinho, Chefe, Raposa, Atendente, Sacolinha, Robô, Ursinho, Pixel, Herói, Formas), com a cor do mascote à parte.
-5. Cores da marca: principal e secundária (abas), 10 cores em cada (o seletor de cor personalizada foi tirado em 24/12/2026). Vem depois do mascote. A secundária aparece no toldo, na barra de tempo, nos blocos do Empilha, nas fachadas e no confete.
+5. Cores da marca: principal e secundária (abas), 10 cores em cada, mais "Escolher outra cor": quadrado de saturação/brilho e barra com o espectro completo, só arrastando (não há campo para digitar código de cor). Vem depois do mascote. A secundária aparece no toldo, na barra de tempo, nos blocos do Empilha, nas fachadas e no confete.
 6. Modalidade: 4 cartões com ilustração do Higgsfield mostrando a mecânica (cesta pegando o que cai, personagem pulando a caixa, tabuleiro com o dedo tocando, blocos empilhando).
 7. Objetivo: "Esse advergame pode te servir de várias formas. Qual delas mais te atrai?"
 8. Ficha do jogo + Jogar + CTA de WhatsApp.
@@ -45,6 +45,12 @@ As telas só têm título, opções e botões. Os textos menores de explicação
 - Fala em balões: frase de abertura, propaganda do negócio a cada 6–8 s (usando o nome, o prêmio e a vantagem do tipo de negócio), frase do objetivo, comentários de acerto, combo, produto especial, erro e compra simulada.
 - Também aparece na tela de escolha, na ficha, no início da partida, no fim das vidas, no resultado e na tela de fim do teste.
 - As falas ficam em `mascotLines` no `config.js`. A mensagem do WhatsApp inclui o mascote e a cor.
+
+## Proteção dos campos de texto
+- O único campo de texto é o nome do negócio. Ele só aceita letras (com acento), números, espaço e `. , & ' ! -`; qualquer outro caractere (como `< > { } / = ;`) é tirado na hora, ao digitar, colar ou arrastar. Máximo de 20 caracteres.
+- Tudo o que vai para a tela passa por escape de HTML ou `textContent`; o canvas desenha texto puro; o link do WhatsApp usa `encodeURIComponent`.
+- O que vem do `localStorage` também é conferido ao abrir (nome limpo, cores só no formato #RRGGBB).
+- A CSP do `index.html` bloqueia script inline e de outros sites.
 
 ## Trava de 2 minutos
 - Conta só o tempo de partida rodando (`demoSeconds: 120`), somado entre as partidas, salvo no `localStorage` (`mtg_monte_v1`).

@@ -20,7 +20,17 @@ const store = {
   set(o){ try{ localStorage.setItem(KEY, JSON.stringify(Object.assign(store.get(), o))); }catch(e){} }
 };
 try{ if(C.allowResetParam && new URLSearchParams(location.search).get('reset')==='1'){ localStorage.removeItem(KEY); } }catch(e){}
-Object.assign(S, store.get().escolhas||{});
+/* Texto livre só aceita letras (com acento), números, espaço e . , & ' ! - (nada de tags, código ou símbolos) */
+const cleanText = (v, max) => String(v ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} .,&'!\-]/gu, '').replace(/\s+/g, ' ').slice(0, max);
+const isHex = v => typeof v === 'string' && /^#[0-9A-F]{6}$/i.test(v);
+// o que vem do localStorage também é conferido (alguém pode ter mexido)
+(() => { const e = store.get().escolhas || {}, d = { ...S };
+  Object.assign(S, e);
+  S.nome = cleanText(S.nome, C.nameMax).trim();
+  for(const k of ['cor','cor2','mascoteCor']) if(!isHex(S[k])) S[k] = d[k];
+  for(const k of ['corNome','cor2Nome','mascoteCorNome']) S[k] = cleanText(S[k], 40);
+  S.best = Math.max(0, Math.floor(+S.best) || 0); S.last = Math.max(0, Math.floor(+S.last) || 0);
+})();
 let demoUsed = +store.get().demoUsed || 0;          // segundos de partida já usados
 const demoLeft = () => Math.max(0, C.demoSeconds - demoUsed);
 const neg = () => C.businesses.find(b=>b.id===S.negocio) || C.businesses[0];
@@ -36,6 +46,10 @@ function mascHTML(txt, cls='ovm'){ return `<div class="${cls}"><img src="${mascU
 
 /* Cor escolhida → texto legível em cima dela */
 function lum(hex){ const n=parseInt(hex.slice(1),16); const c=[n>>16&255,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);}); return .2126*c[0]+.7152*c[1]+.0722*c[2]; }
+function hexToHsv(hex){ const [r,g,b] = [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255), mx = Math.max(r,g,b), mn = Math.min(r,g,b), d = mx-mn;
+  let h = 0; if(d){ h = mx===r ? ((g-b)/d)%6 : mx===g ? (b-r)/d+2 : (r-g)/d+4; h *= 60; if(h<0) h += 360; } return [h, mx ? d/mx : 0, mx]; }
+function hsvToHex(h, s, v){ const f = n => { const k = (n + h/60) % 6; return v - v*s*Math.max(0, Math.min(k, 4-k, 1)); };
+  return '#' + [f(5), f(3), f(1)].map(x => Math.round(x*255).toString(16).padStart(2,'0')).join('').toUpperCase(); }
 const onColor = hex => lum(hex) > .33 ? '#121212' : '#F3EEE4';
 function applyColor(){ const d = document.documentElement.style; d.setProperty('--cor', S.cor); d.setProperty('--cor-txt', onColor(S.cor)); d.setProperty('--cor2', S.cor2); d.setProperty('--cor2-txt', onColor(S.cor2)); }
 applyColor();
@@ -173,13 +187,16 @@ function R_negocio(w){
 function R_nome(w){
   w.innerHTML = `<span class="k mono">${I('tag')} 2 · O nome</span>
   <h2>Como chama o seu negócio?</h2>
-  <input class="field" id="nm" maxlength="${C.nameMax}" placeholder="Ex.: Padaria do Bairro" autocomplete="organization" value="${esc(S.nome)}">
+  <input class="field" id="nm" maxlength="${C.nameMax}" placeholder="Ex.: Padaria do Bairro" autocomplete="organization" autocapitalize="words" spellcheck="false" value="${esc(S.nome)}">
   <div class="err" id="er"></div>
   <div class="brand"><span class="bi">${I(neg().icon)}</span><span><b id="pv">${esc(S.nome||'Seu negócio')}</b><small class="mono">${esc(neg().name)}</small></span></div>
   <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
   const f = w.querySelector('#nm'), pv = w.querySelector('#pv');
-  const clean = v => v.replace(/[<>{}\[\]\\]/g,'').replace(/\s+/g,' ').slice(0, C.nameMax);
-  f.oninput = () => { SFX.play('key'); pv.textContent = clean(f.value).trim() || 'Seu negócio'; w.querySelector('#er').textContent=''; };
+  const clean = v => cleanText(v, C.nameMax);
+  // limpa na hora (digitação, colar, arrastar): o que não é permitido nem entra no campo
+  f.oninput = () => { const c = clean(f.value); if(c !== f.value){ const pos = Math.max(0, (f.selectionStart||c.length) - (f.value.length - c.length)); f.value = c; try{ f.setSelectionRange(pos, pos); }catch(e){} }
+    SFX.play('key'); pv.textContent = c.trim() || 'Seu negócio'; w.querySelector('#er').textContent=''; };
+  f.addEventListener('drop', e => e.preventDefault());
   const ok = () => {
     const v = clean(f.value).trim();
     if(v.length < 2){ w.querySelector('#er').textContent = 'Escreva o nome do negócio (pelo menos 2 letras).'; f.focus(); return; }
@@ -197,6 +214,11 @@ function R_cor(w){
   <div class="brand duo"><span class="bi">${I(neg().icon)}</span><span><b>${esc(S.nome||'Seu negócio')}</b><small class="mono" id="cn"></small></span></div>
   <div class="tabs" role="tablist"><button data-sfx data-t="1" class="on"><i class="dotc" id="d1"></i>Principal</button><button data-sfx data-t="2"><i class="dotc" id="d2"></i>Secundária</button></div>
   <div class="sw">${C.colors.map(c=>`<button data-sfx style="background:${c.hex};color:${onColor(c.hex)}" data-hex="${c.hex}" data-n="${esc(c.name)}" aria-label="${esc(c.name)}"></button>`).join('')}</div>
+  <button data-sfx class="morecor" id="more"><i class="rb"></i><span>Escolher outra cor</span><i class="cur" id="curc"></i></button>
+  <div class="picker" id="pk" hidden>
+    <div class="sv" id="sv"><i class="hd" id="svh"></i></div>
+    <div class="hue" id="hue"><i class="hd" id="hueh"></i></div>
+  </div>
   <button class="btn" id="ok"><span>Continuar</span><span class="dot">${I('arrow-right')}</span></button>`;
   const paint = () => {
     w.querySelector('#cn').textContent = (S.corNome||'') + ' + ' + (S.cor2Nome||'');
@@ -204,12 +226,30 @@ function R_cor(w){
     w.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', +b.dataset.t===alvo));
     w.querySelectorAll('.sw button').forEach(b=>{ const hx=b.dataset.hex.toUpperCase(); const on = hx===sel(); const other = hx===(alvo===1?S.cor2:S.cor);
       b.classList.toggle('on',on); b.innerHTML = on ? I('zap') : other ? `<span class="mono" style="font-size:11px">${alvo===1?'2ª':'1ª'}</span>` : ''; });
+    w.querySelector('#curc').style.background = sel();
   };
   const pick = (hex, name) => {
     if(alvo===1){ S.cor = hex.toUpperCase(); S.corNome = name; } else { S.cor2 = hex.toUpperCase(); S.cor2Nome = name; }
     applyColor(); saveChoices(); SFX.play('color'); paint();
   };
-  w.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { alvo = +b.dataset.t; SFX.play('select'); paint(); });
+  // espectro: quadrado de saturação/brilho + barra de matiz, só arrastando (sem digitar nada)
+  const pk = w.querySelector('#pk'), sv = w.querySelector('#sv'), hue = w.querySelector('#hue');
+  let H = 0, Sa = 1, V = 1, lastSnd = 0;
+  const loadHSV = () => { [H, Sa, V] = hexToHsv(sel()); drawPk(); };
+  const drawPk = () => {
+    sv.style.background = `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl(${H},100%,50%))`;
+    const svh = w.querySelector('#svh'); svh.style.left = (Sa*100)+'%'; svh.style.top = ((1-V)*100)+'%'; svh.style.background = hsvToHex(H,Sa,V);
+    const hh = w.querySelector('#hueh'); hh.style.left = (H/360*100)+'%'; hh.style.background = `hsl(${H},100%,50%)`;
+  };
+  const apply = () => { drawPk(); const hx = hsvToHex(H,Sa,V);
+    if(alvo===1){ S.cor = hx; S.corNome = 'Personalizada'; } else { S.cor2 = hx; S.cor2Nome = 'Personalizada'; }
+    applyColor(); saveChoices(); paint(); const t = Date.now(); if(t - lastSnd > 90){ lastSnd = t; SFX.play('key'); } };
+  const drag = (el, fn) => { el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); fn(e); const mv = ev => fn(ev), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); SFX.play('color'); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }); };
+  const rel = (el, e) => { const r = el.getBoundingClientRect(), z = parseFloat(w.style.zoom) || 1; return [Math.max(0, Math.min(1, (e.clientX/z - r.left/z) / (r.width/z))), Math.max(0, Math.min(1, (e.clientY/z - r.top/z) / (r.height/z)))]; };
+  drag(sv, e => { const [x, y] = rel(sv, e); Sa = x; V = 1 - y; apply(); });
+  drag(hue, e => { const [x] = rel(hue, e); H = Math.min(359.9, x*360); apply(); });
+  w.querySelector('#more').onclick = () => { pk.hidden = !pk.hidden; w.querySelector('#more').classList.toggle('on', !pk.hidden); if(!pk.hidden) loadHSV(); SFX.play('select'); fit(); };
+  w.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { alvo = +b.dataset.t; SFX.play('select'); paint(); if(!pk.hidden) loadHSV(); });
   w.querySelectorAll('.sw button').forEach(b => b.onclick = () => pick(b.dataset.hex, b.dataset.n));
   w.querySelector('#ok').onclick = next;
   paint();
